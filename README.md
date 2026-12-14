@@ -15,3 +15,13 @@ Lewat web GitHub: buka folder `assets/photos`, klik **Add file → Upload files*
 - **Lokasi/peta** — `venue`, `city`, `mapsQuery` di `data/config.js`. Jam selesai (`eventEnd`) dipakai untuk entri kalender.
 - **Form** — `formEndpoint` di `data/config.js` berisi URL Google Apps Script (`apps-script/Code.gs`). Konfirmasi kehadiran masuk ke tab "Konfirmasi Kehadiran" (satu baris per NIK), pendaftaran pengisi acara masuk ke tab pertama (usul acara sekarang ada di kolom saran pada form konfirmasi). Setelah mengubah `Code.gs`, buat versi baru di Deploy → Manage deployments.
 - **Pratinjau link di WhatsApp** — `og:image` di `index.html` memakai alamat Netlify lengkap. Jika nama situs diganti, perbarui alamat itu.
+
+## Check-in & undian doorprize
+- **Check-in peserta** — `checkin.html`. Cetak `assets/print/checkin-poster-a4.pdf` (QR ke `https://sjwtss-gathering.netlify.app/checkin.html`). Peserta mengisi nama, NIK, departemen dan mendapat nomor undian (satu NIK = satu nomor). Data masuk ke tab "Check-in".
+- **Admin** — `admin.html` (tidak ditautkan dari halaman utama). Masuk dengan PIN admin.
+  - *Verifikasi*: cocokkan nama/NIK di HP peserta, tekan Verifikasi. Hanya yang terverifikasi ikut diundi. Peserta tanpa HP ditambahkan lewat "Tambah peserta manual".
+  - *Undian*: pilih sesi dan hadiah, tekan Putar. Pemenang baru tercatat setelah **Sah, simpan pemenang**. "Tidak ada di tempat, undi ulang" melewati orang itu (bisa dikembalikan). Satu orang hanya bisa menang satu kali; aturan ini juga dicek di server.
+  - *Rekap*: pemenang per sesi (bisa dibatalkan) dan daftar penerima voucher (terverifikasi yang belum menang).
+- **PIN admin** — tidak disimpan di repo. Atur di Apps Script: Project Settings → Script Properties → `ADMIN_PIN`.
+- **Hadiah** — `data/prizes.js` (nama, jumlah, gambar di `assets/prizes/`). Saat ini masih data contoh (`dummy: true`).
+- **Hapus data uji coba** — hapus baris (selain judul) di tab "Check-in" dan "Pemenang" di Google Sheet. Nomor undian mulai lagi dari 001.

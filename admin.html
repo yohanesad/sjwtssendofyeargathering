@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Admin · Gathering SJWTSS 2026</title>
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#0b0320">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,800;0,900;1,800;1,900&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/event.css">
+</head>
+<body class="page-admin">
+  <!-- Masuk -->
+  <main id="login" class="login">
+    <form id="login-form" class="card">
+      <p class="invited">Admin</p>
+      <h1 class="ci-title">Check-in &amp; Undian</h1>
+      <label for="pin">PIN admin
+        <input id="pin" type="password" autocomplete="current-password" required>
+      </label>
+      <button class="btn" type="submit">Masuk</button>
+      <p class="status" role="status"></p>
+    </form>
+  </main>
+
+  <!-- Aplikasi admin -->
+  <div id="app" hidden>
+    <header class="adm-bar">
+      <strong class="brand">SJWTSS <span>Admin</span></strong>
+      <nav class="adm-tabs" role="tablist">
+        <button class="tab active" data-tab="verif" role="tab">Verifikasi</button>
+        <button class="tab" data-tab="undian" role="tab">Undian</button>
+        <button class="tab" data-tab="rekap" role="tab">Rekap</button>
+      </nav>
+      <div class="adm-sync">
+        <span id="sync">Memuat…</span>
+        <button class="btn ghost sm" type="button" id="btn-reload">Muat ulang</button>
+        <button class="btn ghost sm" type="button" id="btn-logout">Keluar</button>
+      </div>
+    </header>
+    <p class="dummy-banner" id="dummy-banner" hidden>Daftar hadiah masih <b>data contoh</b> untuk simulasi. Ganti di <code>data/prizes.js</code> sebelum acara.</p>
+    <p class="adm-error" id="adm-error" role="alert" hidden></p>
+
+    <!-- Tab Verifikasi -->
+    <section class="adm-panel" id="tab-verif">
+      <div class="stats">
+        <div><b id="st-all">0</b><small>Check-in</small></div>
+        <div><b id="st-wait">0</b><small>Menunggu</small></div>
+        <div><b id="st-ok">0</b><small>Terverifikasi</small></div>
+        <div><b id="st-win">0</b><small>Sudah menang</small></div>
+      </div>
+      <div class="v-tools">
+        <input type="search" id="v-search" placeholder="Cari nomor, nama, NIK, atau departemen" autocomplete="off">
+        <div class="tabs v-filter">
+          <button class="tab active" data-filter="Menunggu">Menunggu</button>
+          <button class="tab" data-filter="Terverifikasi">Terverifikasi</button>
+          <button class="tab" data-filter="">Semua</button>
+        </div>
+      </div>
+      <p class="v-hint">Cocokkan nama dan NIK di layar HP peserta (atau kartu karyawan) dengan data di bawah, lalu tekan <b>Verifikasi</b>.</p>
+      <div id="v-list" class="v-list"></div>
+
+      <details class="card manual">
+        <summary>Tambah peserta manual (HP mati / tidak bisa scan)</summary>
+        <form id="manual-form">
+          <label>Nama lengkap <input name="nama" required maxlength="80"></label>
+          <label>NIK <input name="nik" required maxlength="30" autocapitalize="characters" autocomplete="off"></label>
+          <label>Departemen <input name="departemen" required maxlength="80"></label>
+          <button class="btn" type="submit">Tambah &amp; verifikasi</button>
+          <p class="status" role="status"></p>
+        </form>
+      </details>
+    </section>
+
+    <!-- Tab Undian -->
+    <section class="adm-panel" id="tab-undian" hidden>
+      <div class="tabs" id="sess-tabs"></div>
+      <div class="draw-grid">
+        <div class="stage" id="stage">
+          <p class="stage-sess" id="stage-sess"></p>
+          <div class="stage-prize">
+            <img id="prize-img" alt="" src="assets/prizes/placeholder.svg">
+            <div>
+              <p class="prize-name" id="prize-name"></p>
+              <p class="prize-left" id="prize-left"></p>
+            </div>
+          </div>
+          <div class="roll" id="roll">
+            <p class="roll-no" id="roll-no">???</p>
+            <p class="roll-name" id="roll-name">Siap diundi</p>
+            <p class="roll-dept" id="roll-dept"></p>
+          </div>
+          <div class="stage-actions">
+            <button class="btn big" type="button" id="btn-spin">Putar</button>
+            <button class="btn big ok" type="button" id="btn-accept" hidden>Sah, simpan pemenang</button>
+            <button class="btn ghost" type="button" id="btn-redraw" hidden>Tidak ada di tempat, undi ulang</button>
+          </div>
+          <p class="status stage-msg" id="stage-msg" role="status"></p>
+          <button class="btn ghost sm fs-btn" type="button" id="btn-fs">Layar penuh</button>
+        </div>
+        <aside class="draw-side">
+          <p class="pool" id="pool"></p>
+          <h3>Hadiah sesi ini</h3>
+          <div id="prize-list" class="prize-list"></div>
+          <h3>Pemenang sesi ini</h3>
+          <ol id="sess-winners" class="win-list"></ol>
+          <div id="skip-box" hidden>
+            <h3>Dilewati (tidak di tempat)</h3>
+            <p class="v-hint">Tidak ikut diundi lagi sampai dikembalikan.</p>
+            <div id="skip-list" class="chips"></div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- Tab Rekap -->
+    <section class="adm-panel" id="tab-rekap" hidden>
+      <div class="rekap-actions">
+        <button class="btn ghost sm" type="button" id="btn-csv-win">Unduh pemenang (CSV)</button>
+      </div>
+      <div id="rekap-sessions"></div>
+      <div class="card voucher">
+        <h3>Penerima <span id="cons-name">voucher</span> <span class="count" id="cons-count">0</span></h3>
+        <p class="v-hint">Semua peserta terverifikasi yang belum memenangkan doorprize. Daftar ini berubah bila ada verifikasi atau undian baru.</p>
+        <div class="rekap-actions">
+          <button class="btn ghost sm" type="button" id="btn-copy-cons">Salin daftar</button>
+          <button class="btn ghost sm" type="button" id="btn-csv-cons">Unduh CSV</button>
+          <span class="status" id="cons-msg"></span>
+        </div>
+        <ol id="cons-list" class="win-list"></ol>
+      </div>
+    </section>
+  </div>
+
+  <script src="data/config.js"></script>
+  <script src="data/prizes.js"></script>
+  <script src="js/admin.js"></script>
+</body>
+</html>

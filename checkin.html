@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Check-in · Gathering SJWTSS 2026</title>
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#0b0320">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,800;0,900;1,800;1,900&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/event.css">
+</head>
+<body class="page-checkin">
+  <main class="ci-wrap">
+    <header class="ci-head">
+      <p class="organizer" data-bind="organizer"></p>
+      <p class="invited">Check-in</p>
+      <h1 class="ci-title">End of Year Gathering <span class="year">2026</span></h1>
+    </header>
+
+    <form id="ci-form" class="card" novalidate>
+      <p class="ci-lead">Isi sekali saja. Setelah itu tunjukkan layar ini ke tim pendaftaran.</p>
+      <label for="ci-nama">Nama lengkap
+        <input id="ci-nama" name="nama" required autocomplete="name" maxlength="80" enterkeyhint="next">
+      </label>
+      <label for="ci-nik">Nomor Induk Karyawan (NIK)
+        <input id="ci-nik" name="nik" required autocomplete="off" autocapitalize="characters" maxlength="30" enterkeyhint="next">
+      </label>
+      <label for="ci-dept">Departemen
+        <input id="ci-dept" name="departemen" required autocomplete="organization-title" maxlength="80" enterkeyhint="send">
+      </label>
+      <button class="btn" type="submit">Check-in</button>
+      <p class="status" role="status" aria-live="polite"></p>
+    </form>
+
+    <section id="ci-ticket" class="ticket" hidden aria-live="polite">
+      <p class="ticket-label">Nomor undian kamu</p>
+      <p class="ticket-no" id="t-nomor">000</p>
+      <p class="ticket-name" id="t-nama"></p>
+      <p class="ticket-meta"><span id="t-nik"></span> · <span id="t-dept"></span></p>
+      <p class="badge" id="t-status"></p>
+      <p class="ticket-help" id="t-help"></p>
+      <p class="ticket-warn" id="t-warn" hidden></p>
+      <div class="ticket-actions">
+        <button class="btn ghost" type="button" id="t-refresh">Cek status</button>
+        <button class="linkish" type="button" id="t-other">Bukan kamu? Check-in nama lain</button>
+      </div>
+      <p class="status" id="t-status-msg" role="status"></p>
+    </section>
+  </main>
+
+  <script src="data/config.js"></script>
+  <script src="js/checkin.js"></script>
+</body>
+</html>
