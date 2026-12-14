@@ -17,11 +17,12 @@ Lewat web GitHub: buka folder `assets/photos`, klik **Add file → Upload files*
 - **Pratinjau link di WhatsApp** — `og:image` di `index.html` memakai alamat Netlify lengkap. Jika nama situs diganti, perbarui alamat itu.
 
 ## Check-in & undian doorprize
-- **Check-in peserta** — `checkin.html`. Cetak `assets/print/checkin-poster-a4.pdf` (QR ke `https://sjwtss-gathering.netlify.app/checkin.html`). Peserta mengisi nama, NIK, departemen dan mendapat nomor undian (satu NIK = satu nomor). Data masuk ke tab "Check-in".
+Data check-in dan pemenang disimpan di Supabase (proyek `sjwtssunitedgames`, schema `gathering`), bukan di Google Sheet. Struktur dan aturannya ada di `supabase/gathering.sql`. Konfirmasi kehadiran (RSVP) tetap lewat Apps Script.
+
+- **Check-in peserta** — `checkin.html`. Cetak `assets/print/checkin-poster-a4.pdf` (QR ke `https://sjwtss-gathering.netlify.app/checkin.html`). Peserta mengetik namanya, memilih dari daftar karyawan (`public.members`; departemen terisi otomatis), mengisi NIK, dan mendapat nomor undian. Satu NIK = satu nomor; satu nama karyawan hanya bisa dipakai satu NIK. Karyawan yang belum ada di daftar tetap bisa isi manual (ditandai "di luar daftar" di halaman admin). Check-in hanya berjalan saat dibuka oleh admin.
 - **Admin** — `admin.html` (tidak ditautkan dari halaman utama). Masuk dengan PIN admin.
-  - *Verifikasi*: cocokkan nama/NIK di HP peserta, tekan Verifikasi. Hanya yang terverifikasi ikut diundi. Peserta tanpa HP ditambahkan lewat "Tambah peserta manual".
-  - *Undian*: pilih sesi dan hadiah, tekan Putar. Pemenang baru tercatat setelah **Sah, simpan pemenang**. "Tidak ada di tempat, undi ulang" melewati orang itu (bisa dikembalikan). Satu orang hanya bisa menang satu kali; aturan ini juga dicek di server.
-  - *Rekap*: pemenang per sesi (bisa dibatalkan) dan daftar penerima voucher (terverifikasi yang belum menang).
-- **PIN admin** — tidak disimpan di repo. Atur di Apps Script: Project Settings → Script Properties → `ADMIN_PIN`.
+  - *Verifikasi*: buka/tutup check-in; cocokkan nama/NIK di HP peserta lalu tekan Verifikasi. Hanya yang terverifikasi ikut diundi. Peserta tanpa HP ditambahkan lewat "Tambah peserta manual". "Hapus data uji coba" mengosongkan semua check-in dan pemenang.
+  - *Undian*: pilih sesi dan hadiah, tekan Putar. Pemenang baru tercatat setelah **Sah, simpan pemenang**. "Tidak ada di tempat, undi ulang" melewati orang itu (bisa dikembalikan). Satu orang hanya bisa menang satu kali dan stok hadiah tidak bisa terlampaui; keduanya dijaga database.
+  - *Rekap*: pemenang per sesi (bisa dibatalkan) dan daftar penerima voucher (terverifikasi yang belum menang), bisa disalin atau diunduh CSV.
+- **PIN admin** — tidak disimpan di repo. Atur di Supabase Dashboard → proyek `sjwtssunitedgames` → SQL Editor: `select gathering.set_admin_pin('PIN-PILIHANMU');` (minimal 8 karakter). Jalankan lagi untuk mengganti PIN.
 - **Hadiah** — `data/prizes.js` (nama, jumlah, gambar di `assets/prizes/`). Saat ini masih data contoh (`dummy: true`).
-- **Hapus data uji coba** — hapus baris (selain judul) di tab "Check-in" dan "Pemenang" di Google Sheet. Nomor undian mulai lagi dari 001.

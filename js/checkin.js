@@ -1,8 +1,9 @@
-// Halaman check-in di lokasi (dibuka dari QR). Mengirim nama, NIK, departemen ke Apps Script,
-// lalu menampilkan nomor undian untuk diverifikasi tim pendaftaran. Data disimpan di browser supaya
-// tiket tetap tampil saat halaman dibuka lagi.
+// Halaman check-in di lokasi (dibuka dari QR). Peserta memilih namanya dari daftar karyawan
+// (departemen terisi otomatis), mengisi NIK, lalu mendapat nomor undian untuk diverifikasi tim pendaftaran.
+// Tiket disimpan di browser supaya tetap tampil saat halaman dibuka lagi.
 (function () {
   const cfg = window.SITE_CONFIG;
+  const G = window.Gathering;
   const $ = s => document.querySelector(s);
   const KEY = "sjwtss-checkin-2026";
   const VERIFIED = "Terverifikasi";
@@ -11,6 +12,8 @@
 
   const form = $("#ci-form"), ticket = $("#ci-ticket");
   const formStatus = $(".status", form);
+  const nameInput = $("#ci-nama"), deptInput = $("#ci-dept"), hint = $("#ci-name-hint");
+  let member = null;
 
   function load() {
     try { return JSON.parse(localStorage.getItem(KEY) || "null"); } catch (e) { return null; }
@@ -19,12 +22,30 @@
     try { localStorage.setItem(KEY, JSON.stringify(t)); } catch (e) { /* mode privat: tiket tetap tampil di layar */ }
   }
 
+  G.memberSearch(nameInput, $("#ci-sugg"), {
+    onPick(m) {
+      member = m;
+      deptInput.value = m.departemen;
+      deptInput.readOnly = true;
+      hint.textContent = "✓ Ada di daftar karyawan. Tinggal isi NIK.";
+      hint.className = "field-hint ok";
+      $("#ci-nik").focus();
+    },
+    onEdit() {
+      if (!member) return;
+      member = null;
+      deptInput.value = "";
+      deptInput.readOnly = false;
+      hint.textContent = "Ketik minimal 2 huruf lalu pilih namamu dari daftar.";
+      hint.className = "field-hint";
+    }
+  });
+
   async function send(data) {
-    if (!cfg.formEndpoint) throw new Error("Server belum disambungkan.");
-    const res = await fetch(cfg.formEndpoint, { method: "POST", body: new URLSearchParams({ tipe: "checkin", ...data }) });
-    const out = await res.json();
-    if (!out.ok) throw new Error(out.error || "Server menolak.");
-    if (!out.nomor) throw new Error("Server belum mendukung check-in (Apps Script versi lama).");
+    const out = await G.rpc("gathering_checkin", {
+      p_nik: data.nik, p_nama: data.nama, p_departemen: data.departemen, p_member_id: data.member_id || null
+    });
+    if (!out || !out.ok) throw new Error((out && out.error) || "Server menolak.");
     return out;
   }
 
@@ -34,7 +55,7 @@
     $("#t-nomor").textContent = String(t.nomor).padStart(3, "0");
     $("#t-nama").textContent = t.nama;
     $("#t-nik").textContent = "NIK " + t.nik;
-    $("#t-dept").textContent = t.departemen;
+    $("#t-dept").textContent = t.departemen || "-";
     const ok = t.status === VERIFIED;
     const badge = $("#t-status");
     badge.textContent = ok ? "Terverifikasi ✓" : "Menunggu verifikasi";
@@ -56,11 +77,12 @@
     const data = {
       nama: raw.nama.replace(/\s+/g, " ").trim(),
       nik: raw.nik.replace(/\s+/g, "").toUpperCase(),
-      departemen: raw.departemen.replace(/\s+/g, " ").trim()
+      departemen: raw.departemen.replace(/\s+/g, " ").trim(),
+      member_id: member ? member.id : null
     };
     if (!data.nama || !data.nik || !data.departemen) {
       formStatus.className = "status err";
-      formStatus.textContent = "Nama, NIK, dan departemen wajib diisi.";
+      formStatus.textContent = "Nama, departemen, dan NIK wajib diisi.";
       return;
     }
     btn.disabled = true;
@@ -68,15 +90,17 @@
     formStatus.textContent = "Mengirim…";
     try {
       const out = await send(data);
-      const t = { ...data, nomor: out.nomor, status: out.status, namaCocok: out.namaCocok };
+      const t = {
+        ...data, nama: out.nama || data.nama, departemen: out.departemen || data.departemen,
+        nomor: out.nomor, status: out.status, namaCocok: out.namaCocok
+      };
       save(t);
       formStatus.textContent = "";
       show(t);
       window.scrollTo(0, 0);
     } catch (err) {
-      console.error(err);
       formStatus.className = "status err";
-      formStatus.textContent = "Gagal check-in: " + err.message + " Coba lagi, atau minta tim pendaftaran mencatat manual.";
+      formStatus.textContent = "Gagal check-in: " + err.message;
     } finally {
       btn.disabled = false;
     }
@@ -90,7 +114,7 @@
     msg.className = "status";
     msg.textContent = "Memeriksa…";
     try {
-      const out = await send({ nama: t.nama, nik: t.nik, departemen: t.departemen });
+      const out = await send(t);
       Object.assign(t, { nomor: out.nomor, status: out.status, namaCocok: out.namaCocok });
       save(t);
       show(t);
@@ -107,10 +131,14 @@
     if (!confirm("Hapus tiket di HP ini dan check-in dengan nama lain? Nomor undian yang sudah terdaftar tetap tersimpan di panitia.")) return;
     try { localStorage.removeItem(KEY); } catch (e) { /* abaikan */ }
     form.reset();
+    member = null;
+    deptInput.readOnly = false;
+    hint.textContent = "Ketik minimal 2 huruf lalu pilih namamu dari daftar.";
+    hint.className = "field-hint";
     ticket.hidden = true;
     form.hidden = false;
     $("#t-status-msg").textContent = "";
-    $("#ci-nama").focus();
+    nameInput.focus();
   };
 
   const saved = load();

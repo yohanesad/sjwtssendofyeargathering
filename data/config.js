@@ -18,5 +18,10 @@ window.SITE_CONFIG = {
 
   // URL Google Apps Script Web App (lihat README.md & apps-script/Code.gs).
   // Kosong = form hanya menyimpan di browser pengunjung (mode demo).
-  formEndpoint: "https://script.google.com/macros/s/AKfycbwgk2wx2EtJs9iwr3A0sbe360pUwa4ECifEmI0WQaC1M065IoMN8y2CpPEK3RL79mmvjg/exec"
+  formEndpoint: "https://script.google.com/macros/s/AKfycbwgk2wx2EtJs9iwr3A0sbe360pUwa4ECifEmI0WQaC1M065IoMN8y2CpPEK3RL79mmvjg/exec",
+
+  // Check-in & undian doorprize memakai Supabase (proyek "sjwtssunitedgames", lihat supabase/gathering.sql).
+  // Ini kunci "publishable": memang dibuat untuk ditaruh di halaman web, bukan rahasia.
+  supabaseUrl: "https://oscnrorgictfqfydqoun.supabase.co",
+  supabaseKey: "sb_publishable_0b8Io69B66c3-08RGHTUVg_si_-LOcn"
 };

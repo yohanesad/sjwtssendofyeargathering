@@ -48,6 +48,10 @@
 
     <!-- Tab Verifikasi -->
     <section class="adm-panel" id="tab-verif">
+      <div class="open-bar" id="open-bar">
+        <span>Check-in peserta: <b id="open-state">…</b></span>
+        <button class="btn sm" type="button" id="btn-open"></button>
+      </div>
       <div class="stats">
         <div><b id="st-all">0</b><small>Check-in</small></div>
         <div><b id="st-wait">0</b><small>Menunggu</small></div>
@@ -68,12 +72,23 @@
       <details class="card manual">
         <summary>Tambah peserta manual (HP mati / tidak bisa scan)</summary>
         <form id="manual-form">
-          <label>Nama lengkap <input name="nama" required maxlength="80"></label>
+          <div class="field">
+            <label for="m-nama">Nama lengkap</label>
+            <input id="m-nama" name="nama" required maxlength="80" role="combobox" aria-autocomplete="list" aria-controls="m-sugg">
+            <ul id="m-sugg" class="sugg" role="listbox" hidden></ul>
+          </div>
+          <label>Departemen <input id="m-dept" name="departemen" required maxlength="80"></label>
           <label>NIK <input name="nik" required maxlength="30" autocapitalize="characters" autocomplete="off"></label>
-          <label>Departemen <input name="departemen" required maxlength="80"></label>
           <button class="btn" type="submit">Tambah &amp; verifikasi</button>
           <p class="status" role="status"></p>
         </form>
+      </details>
+
+      <details class="card manual danger">
+        <summary>Hapus data uji coba</summary>
+        <p class="v-hint">Menghapus <b>semua</b> check-in dan pemenang (nomor mulai lagi dari 001). Pakai setelah gladi, sebelum hari H. Tidak bisa dibatalkan.</p>
+        <button class="btn ghost sm" type="button" id="btn-reset">Hapus semua data check-in &amp; pemenang</button>
+        <p class="status" id="reset-msg" role="status"></p>
       </details>
     </section>
 
@@ -139,6 +154,7 @@
 
   <script src="data/config.js"></script>
   <script src="data/prizes.js"></script>
+  <script src="js/supa.js"></script>
   <script src="js/admin.js"></script>
 </body>
 </html>

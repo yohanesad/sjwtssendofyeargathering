@@ -65,7 +65,8 @@
 .tag{font-size:.8rem;font-weight:700;padding:3px 10px;border-radius:999px}
 .tag.ok{color:#7ef0c0;background:rgba(62,242,176,.12)}
 .tag.win{color:#ffd65a;background:rgba(255,214,90,.14)}
-.manual{margin-top:22px}
+.manual{margin-top:22px;display:block}
+.manual[open] summary{margin-bottom:4px}
 .manual summary{cursor:pointer;font-weight:700;min-height:32px}
 .manual form{display:grid;gap:12px;margin-top:12px}
 
@@ -133,3 +134,27 @@
   .person{gap:10px;padding:10px}
   .p-no{font-size:1.25rem}
 }
+
+/* ---- Pencarian nama karyawan ---- */
+.field{display:grid;gap:6px;position:relative}
+.field>label{font-weight:600;font-size:.92rem}
+.field-hint{color:var(--muted);font-size:.82rem}
+.field-hint.ok{color:#7ef0c0}
+.sugg{list-style:none;margin:0;padding:4px;border-radius:10px;border:1px solid rgba(62,242,255,.45);background:#160838;display:grid;gap:2px;
+  max-height:320px;overflow:auto;box-shadow:0 12px 30px rgba(0,0,0,.5)}
+.sugg button{width:100%;display:grid;gap:1px;text-align:left;min-height:48px;padding:8px 10px;border:0;border-radius:8px;background:transparent;color:#fff;cursor:pointer;font:inherit}
+.sugg button:hover,.sugg button:focus-visible{background:rgba(255,43,214,.18)}
+.sugg strong{font-weight:600}
+.sugg small{color:var(--muted);font-size:.8rem}
+.sugg-none{padding:8px 10px;color:var(--muted);font-size:.82rem}
+input[readonly]{opacity:.85;border-style:dashed}
+.tag.warn{justify-self:start;margin-top:4px;color:#ffd65a;background:rgba(255,214,90,.14);font-weight:600}
+
+/* ---- Buka/tutup check-in & hapus data ---- */
+.open-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;padding:10px 14px;border-radius:10px;
+  background:rgba(255,138,180,.1);border:1px solid rgba(255,138,180,.4)}
+.open-bar b{color:#ff8ab4}
+.open-bar.is-open{background:rgba(62,242,176,.1);border-color:rgba(62,242,176,.45)}
+.open-bar.is-open b{color:#7ef0c0}
+.manual.danger{margin-top:12px}
+.manual.danger summary{color:#ff8ab4}

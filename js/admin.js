@@ -33,18 +33,12 @@
   }
 
   // ---- Server ----
-  async function api(tipe, params = {}) {
-    if (!cfg.formEndpoint) throw new Error("formEndpoint di data/config.js masih kosong.");
-    const res = await fetch(cfg.formEndpoint, {
-      method: "POST", body: new URLSearchParams({ tipe, pin: state.pin, ...params })
-    });
-    const out = await res.json();
-    if (out.auth === false) {
+  // Semua aksi admin lewat satu fungsi database yang memeriksa PIN (lihat supabase/gathering.sql).
+  async function api(action, args = {}) {
+    const out = await window.Gathering.rpc("gathering_admin", { p_pin: state.pin, p_action: action, p_args: args });
+    if (out && out.auth === false) {
       logout(out.error);
       throw new Error(out.error);
-    }
-    if (tipe === "admin_list" && !Array.isArray(out.checkins)) {
-      throw new Error("Apps Script masih versi lama. Tempel Code.gs terbaru lalu Deploy > New version.");
     }
     return out;
   }
@@ -64,10 +58,11 @@
   async function doRefresh() {
     $("#sync").textContent = "Memuat…";
     try {
-      const out = await api("admin_list");
+      const out = await api("list");
       if (!out.ok) throw new Error(out.error || "Gagal memuat data.");
       state.checkins = out.checkins;
       state.winners = out.winners;
+      state.checkinOpen = out.checkinOpen;
       state.loaded = true;
       $("#sync").textContent = "Diperbarui " + time(new Date().toISOString());
       showError("");
@@ -99,11 +94,12 @@
     st.className = "status";
     st.textContent = "Memeriksa…";
     try {
-      const out = await api("admin_list");
+      const out = await api("list");
       if (!out.ok) throw new Error(out.error || "Gagal masuk.");
       try { sessionStorage.setItem(PIN_KEY, pin); } catch (e) { /* abaikan */ }
       state.checkins = out.checkins;
       state.winners = out.winners;
+      state.checkinOpen = out.checkinOpen;
       state.loaded = true;
       $("#login").hidden = true;
       $("#app").hidden = false;
@@ -153,6 +149,11 @@
 
   // ---- Verifikasi ----
   function renderStats() {
+    const open = !!state.checkinOpen;
+    $("#open-state").textContent = open ? "DIBUKA" : "DITUTUP";
+    $("#open-bar").classList.toggle("is-open", open);
+    $("#btn-open").textContent = open ? "Tutup check-in" : "Buka check-in";
+    $("#btn-open").className = "btn sm" + (open ? " ghost" : "");
     const ok = state.checkins.filter(c => c.status === VERIFIED).length;
     $("#st-all").textContent = state.checkins.length;
     $("#st-ok").textContent = ok;
@@ -178,6 +179,7 @@
       row.append(el("b", "p-no", pad(c.nomor)));
       const info = el("div", "p-info");
       info.append(el("strong", "", c.nama), el("small", "", `NIK ${c.nik} · ${c.departemen || "-"} · ${time(c.waktu)}`));
+      if (!c.terdaftar) info.append(el("span", "tag warn", "Di luar daftar karyawan, cek kartu/ID"));
       row.append(info);
       if (won.has(Number(c.nomor))) {
         row.append(el("span", "tag win", "Pemenang"));
@@ -198,7 +200,7 @@
   async function verify(c, status, btn) {
     btn.disabled = true;
     try {
-      const out = await api("admin_verify", { nomor: c.nomor, status });
+      const out = await api("verify", { nomor: c.nomor, status });
       if (!out.ok) throw new Error(out.error);
       c.status = status;
       renderStats();
@@ -218,20 +220,23 @@
 
   $("#manual-form").addEventListener("submit", async e => {
     e.preventDefault();
-    const f = e.target, st = $(".status", f), btn = $("button", f);
+    const f = e.target, st = $(".status", f), btn = $("button[type=submit]", f);
     const d = Object.fromEntries(new FormData(f));
     d.nik = d.nik.replace(/\s+/g, "").toUpperCase();
+    d.member_id = manualMember ? manualMember.id : "";
     btn.disabled = true;
     st.className = "status";
     st.textContent = "Menyimpan…";
     try {
-      const out = await api("admin_checkin", d);
+      const out = await api("checkin", d);
       if (!out.ok) throw new Error(out.error);
       st.className = "status ok";
       st.textContent = out.baru
         ? `Tersimpan dengan nomor ${pad(out.nomor)} dan langsung terverifikasi.`
         : `NIK ini sudah terdaftar dengan nomor ${pad(out.nomor)}; status sekarang terverifikasi.` + (out.namaCocok ? "" : " Nama yang tersimpan berbeda, cek di daftar.");
       f.reset();
+      manualMember = null;
+      $("#m-dept").readOnly = false;
       refresh();
     } catch (err) {
       st.className = "status err";
@@ -240,6 +245,47 @@
       btn.disabled = false;
     }
   });
+
+  let manualMember = null;
+  window.Gathering.memberSearch($("#m-nama"), $("#m-sugg"), {
+    onPick(m) { manualMember = m; $("#m-dept").value = m.departemen; $("#m-dept").readOnly = true; },
+    onEdit() { if (manualMember) { manualMember = null; $("#m-dept").value = ""; $("#m-dept").readOnly = false; } }
+  });
+
+  $("#btn-open").onclick = async () => {
+    const btn = $("#btn-open"), open = !state.checkinOpen;
+    if (!open && !confirm("Tutup check-in? Peserta tidak bisa check-in lewat QR sampai dibuka lagi.")) return;
+    btn.disabled = true;
+    try {
+      const out = await api("set_open", { open });
+      if (!out.ok) throw new Error(out.error);
+      state.checkinOpen = out.checkinOpen;
+      renderStats();
+    } catch (err) {
+      alert("Gagal: " + err.message);
+    } finally {
+      btn.disabled = false;
+    }
+  };
+
+  $("#btn-reset").onclick = async () => {
+    const msg = $("#reset-msg");
+    const typed = prompt(`Ini menghapus ${state.checkins.length} check-in dan ${state.winners.length} pemenang. Ketik HAPUS untuk melanjutkan.`);
+    if (typed === null) return;
+    if (typed.trim() !== "HAPUS") { msg.className = "status err"; msg.textContent = "Dibatalkan: konfirmasi tidak cocok."; return; }
+    try {
+      const out = await api("reset", { konfirmasi: "HAPUS" });
+      if (!out.ok) throw new Error(out.error);
+      state.skipped.clear();
+      saveSkipped();
+      msg.className = "status ok";
+      msg.textContent = `${out.dihapus} data check-in dan semua pemenang dihapus.`;
+      refresh();
+    } catch (err) {
+      msg.className = "status err";
+      msg.textContent = "Gagal: " + err.message;
+    }
+  };
 
   // ---- Undian ----
   function randInt(n) {
@@ -404,7 +450,7 @@
     msg.className = "status stage-msg";
     msg.textContent = "Menyimpan…";
     try {
-      const out = await api("admin_win", { nomor: pend.checkin.nomor, sesi: pend.sesi, hadiah: pend.prize.name, jumlah: pend.prize.qty });
+      const out = await api("win", { nomor: pend.checkin.nomor, sesi: pend.sesi, hadiah: pend.prize.name, jumlah: pend.prize.qty });
       if (!out.ok) {
         state.pending = null;
         clearRoll();
@@ -498,7 +544,7 @@
     if (!confirm(`Batalkan kemenangan ${pad(w.nomor)} ${w.nama} (${w.hadiah})? Hadiahnya kembali bisa diundi.`)) return;
     btn.disabled = true;
     try {
-      const out = await api("admin_cancel", { nomor: w.nomor });
+      const out = await api("cancel", { nomor: w.nomor });
       if (!out.ok) throw new Error(out.error);
       await refresh();
     } catch (err) {

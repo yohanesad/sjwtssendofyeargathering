@@ -25,14 +25,17 @@
 
     <form id="ci-form" class="card" novalidate>
       <p class="ci-lead">Isi sekali saja. Setelah itu tunjukkan layar ini ke tim pendaftaran.</p>
-      <label for="ci-nama">Nama lengkap
-        <input id="ci-nama" name="nama" required autocomplete="name" maxlength="80" enterkeyhint="next">
+      <div class="field">
+        <label for="ci-nama">Nama lengkap</label>
+        <input id="ci-nama" name="nama" required maxlength="80" enterkeyhint="next" role="combobox" aria-autocomplete="list" aria-controls="ci-sugg">
+        <ul id="ci-sugg" class="sugg" role="listbox" hidden></ul>
+        <small class="field-hint" id="ci-name-hint">Ketik minimal 2 huruf lalu pilih namamu dari daftar.</small>
+      </div>
+      <label for="ci-dept">Departemen
+        <input id="ci-dept" name="departemen" required maxlength="80" enterkeyhint="next">
       </label>
       <label for="ci-nik">Nomor Induk Karyawan (NIK)
-        <input id="ci-nik" name="nik" required autocomplete="off" autocapitalize="characters" maxlength="30" enterkeyhint="next">
-      </label>
-      <label for="ci-dept">Departemen
-        <input id="ci-dept" name="departemen" required autocomplete="organization-title" maxlength="80" enterkeyhint="send">
+        <input id="ci-nik" name="nik" required autocomplete="off" autocapitalize="characters" maxlength="30" enterkeyhint="send">
       </label>
       <button class="btn" type="submit">Check-in</button>
       <p class="status" role="status" aria-live="polite"></p>
@@ -55,6 +58,7 @@
   </main>
 
   <script src="data/config.js"></script>
+  <script src="js/supa.js"></script>
   <script src="js/checkin.js"></script>
 </body>
 </html>
