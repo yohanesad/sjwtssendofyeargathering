@@ -481,7 +481,7 @@
       indices.forEach((i, k) => showInSlot(i, picks[k], "picked winner"));
       return;
     }
-    const base = 30, extra = 12;
+    const base = 18, extra = 5;
     const stopAt = indices.map((_, k) => base + k * extra);
     const total = stopAt[stopAt.length - 1];
     for (let step = 0; step <= total; step++) {
@@ -492,7 +492,7 @@
       // Melambat menjelang kartu yang sedang berjalan berhenti.
       const next = stopAt.find(x => x >= step);
       const left = next - step, span = base;
-      await sleep(40 + Math.pow(Math.max(0, span - left) / span, 3) * 220);
+      await sleep(25 + Math.pow(Math.max(0, span - left) / span, 3) * 110);
     }
   }
 
@@ -576,7 +576,7 @@
       { transform: "translate(0,0) scale(1)", opacity: 1 },
       { transform: `translate(${dx * 0.15}px, ${dy * 0.15 - 30}px) scale(1.06)`, opacity: 1, offset: 0.25 },
       { transform: `translate(${dx}px, ${dy}px) scale(${sc})`, opacity: 0.15 }
-    ], { duration: 900, easing: "cubic-bezier(.5,0,.2,1)" });
+    ], { duration: 650, easing: "cubic-bezier(.5,0,.2,1)" });
     await anim.finished.catch(() => {});
     ghost.remove();
   }
@@ -603,7 +603,7 @@
     }
     // Animasi naik untuk yang tersimpan.
     const cards = saved.map(it => slotEl(round.items.indexOf(it)));
-    await Promise.all(saved.map((it, k) => sleep(k * 220).then(() => flyToTile(cards[k], it.unit.key))));
+    await Promise.all(saved.map((it, k) => sleep(k * 140).then(() => flyToTile(cards[k], it.unit.key))));
     saved.forEach(it => {
       state.winners.push({ waktu: new Date().toISOString(), sesi: round.sesi, hadiah: it.unit.prize.name, nomor: it.pick.nomor, nik: it.pick.nik, nama: it.pick.nama, departemen: it.pick.departemen });
     });
