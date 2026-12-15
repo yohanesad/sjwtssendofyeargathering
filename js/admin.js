@@ -1,5 +1,5 @@
 // Halaman admin: verifikasi check-in, undian doorprize per sesi, dan rekap.
-// Semua data ada di Google Sheet lewat Apps Script; setiap aksi admin mengirim PIN yang dicek di server.
+// Data ada di Supabase (schema gathering); setiap aksi admin mengirim PIN yang dicek di database.
 (function () {
   const cfg = window.SITE_CONFIG;
   const prizeCfg = window.PRIZE_CONFIG || { sessions: [] };
@@ -12,8 +12,8 @@
   const state = {
     pin: "", checkins: [], winners: [], loaded: false,
     tab: "verif", filter: WAITING, query: "",
-    sessionId: (prizeCfg.sessions[0] || {}).id, prizeIdx: 0,
-    pending: null, spinning: false,
+    sessionId: (prizeCfg.sessions[0] || {}).id,
+    round: null, spinning: false, saving: false, justWon: new Set(),
     skipped: new Set(readJson(SKIP_KEY, []))
   };
 
@@ -308,6 +308,11 @@
   };
 
   // ---- Undian ----
+  // Layar: semua hadiah sesi tampil sebagai kotak di atas, 3 kartu undian di bawah.
+  // Satu putaran mengundi 3 hadiah berikutnya yang belum ada pemenangnya (urutan data/prizes.js).
+  // Setelah "Sah", tiap kartu terbang naik ke kotak hadiahnya.
+  const PER_ROUND = 3;
+
   function randInt(n) {
     // Angka acak kriptografis tanpa bias modulo.
     const max = Math.floor(0x100000000 / n) * n;
@@ -316,68 +321,77 @@
     return buf[0] % n;
   }
 
-  function currentPrize() {
-    const s = session();
-    return s && s.prizes[state.prizeIdx];
-  }
-
   function setPrizeImage(img, p) {
     img.onerror = () => { img.onerror = null; img.src = PLACEHOLDER; };
     img.src = (p && p.image) || PLACEHOLDER;
-    img.alt = p ? p.name : "";
+    img.alt = "";
   }
+
+  // Satu kotak per unit hadiah. Pemenang hadiah X mengisi unit X sesuai urutan waktu menang.
+  function units(s) {
+    const byPrize = new Map();
+    state.winners
+      .filter(w => String(w.sesi) === String(s.id))
+      .sort((a, b) => String(a.waktu).localeCompare(String(b.waktu)))
+      .forEach(w => { if (!byPrize.has(w.hadiah)) byPrize.set(w.hadiah, []); byPrize.get(w.hadiah).push(w); });
+    const out = [];
+    s.prizes.forEach(p => {
+      const ws = byPrize.get(p.name) || [];
+      for (let k = 0; k < p.qty; k++) out.push({ key: p.name + "#" + k, prize: p, winner: ws[k] || null });
+    });
+    return out;
+  }
+
+  const locked = () => state.spinning || state.saving || !!state.round;
 
   function renderDraw() {
     const s = session();
     if (!s) return;
-    const locked = state.spinning || !!state.pending;
+    const lock = locked();
     // Tab sesi
     const tabs = $("#sess-tabs");
     tabs.textContent = "";
     prizeCfg.sessions.forEach(x => {
       const left = x.prizes.reduce((n, p) => n + Math.max(0, p.qty - given(x, p)), 0);
       const b = el("button", "tab" + (x.id === s.id ? " active" : ""), `${x.title} · ${x.subtitle} (${left})`);
-      b.disabled = locked;
-      b.onclick = () => { state.sessionId = x.id; state.prizeIdx = firstOpenPrize(x); clearRoll(); renderDraw(); };
+      b.disabled = lock;
+      b.onclick = () => { state.sessionId = x.id; $("#stage-msg").textContent = ""; renderDraw(); };
       tabs.append(b);
     });
-    // Daftar hadiah
-    const list = $("#prize-list");
-    list.textContent = "";
-    s.prizes.forEach((p, i) => {
-      const left = Math.max(0, p.qty - given(s, p));
-      const b = el("button", "prize" + (i === state.prizeIdx ? " active" : "") + (left ? "" : " done"));
-      const img = el("img");
-      img.loading = "lazy";
-      setPrizeImage(img, p);
-      const t = el("span", "", p.name);
-      b.append(img, t, el("small", "", left ? `sisa ${left}/${p.qty}` : "habis"));
-      b.disabled = locked;
-      b.onclick = () => { state.prizeIdx = i; clearRoll(); renderDraw(); };
-      list.append(b);
-    });
-    // Panggung
-    const p = currentPrize();
-    const left = p ? Math.max(0, p.qty - given(s, p)) : 0;
+    const us = units(s);
+    const drawingKeys = new Set(state.round ? state.round.items.map(it => it.unit.key) : []);
+    const doneCount = us.filter(u => u.winner).length;
     $("#stage-sess").textContent = `${s.title} · ${s.subtitle}`;
-    setPrizeImage($("#prize-img"), p);
-    $("#prize-name").textContent = p ? p.name : "-";
-    $("#prize-left").textContent = p ? (left ? `Sisa ${left} dari ${p.qty}` : "Hadiah ini sudah habis diundi") : "";
-    const n = pool().length;
-    $("#pool").textContent = `Peserta yang bisa diundi: ${n}`;
-    $("#btn-spin").hidden = !!state.pending;
-    $("#btn-spin").disabled = state.spinning || !left || !n;
-    $("#btn-accept").hidden = !state.pending;
-    $("#btn-redraw").hidden = !state.pending;
-    // Pemenang sesi ini
-    const wl = $("#sess-winners");
-    wl.textContent = "";
-    state.winners.filter(w => String(w.sesi) === String(s.id)).forEach(w => {
-      const li = el("li");
-      li.append(el("b", "", pad(w.nomor)), document.createTextNode(` ${w.nama} · ${w.hadiah}`));
-      wl.append(li);
+    $("#stage-count").textContent = `${doneCount} / ${us.length} hadiah terundi`;
+    // Papan hadiah
+    const board = $("#board");
+    board.textContent = "";
+    us.forEach(u => {
+      const t = el("div", "tile" + (u.winner ? " won" : "") + (drawingKeys.has(u.key) ? " drawing" : "") + (state.justWon.has(u.key) ? " just" : ""));
+      t.dataset.key = u.key;
+      const box = el("div", "tile-img");
+      const img = el("img");
+      setPrizeImage(img, u.prize);
+      box.append(img);
+      const win = el("p", "tile-win");
+      if (u.winner) {
+        win.append(el("b", "", pad(u.winner.nomor)), el("span", "", u.winner.nama));
+      }
+      t.append(box, el("p", "tile-name", u.prize.name), win);
+      board.append(t);
     });
-    if (!wl.children.length) wl.append(el("li", "empty", "Belum ada."));
+    layoutBoard();
+    // Kartu undian
+    renderSlots(s, us);
+    // Tombol
+    const n = pool().length;
+    const open = us.filter(u => !u.winner).length;
+    $("#pool").textContent = `Peserta yang bisa diundi: ${n}`;
+    $("#btn-spin").hidden = !!state.round;
+    $("#btn-spin").disabled = state.spinning || state.saving || !open || !n;
+    $("#btn-spin").textContent = open ? `Putar ${Math.min(PER_ROUND, open, n || PER_ROUND)} hadiah` : "Sesi selesai";
+    $("#btn-accept").hidden = !state.round || state.spinning;
+    $("#btn-accept").disabled = state.saving;
     // Dilewati
     const byNo = new Map(state.checkins.map(c => [Number(c.nomor), c]));
     $("#skip-box").hidden = !state.skipped.size;
@@ -387,127 +401,231 @@
       const c = byNo.get(no);
       const chip = el("button", "chip", `${pad(no)} ${c ? c.nama : ""} ↺`);
       chip.title = "Kembalikan ke daftar undian";
-      chip.disabled = locked;
+      chip.disabled = lock;
       chip.onclick = () => { state.skipped.delete(no); saveSkipped(); renderDraw(); };
       sl.append(chip);
     });
   }
 
-  function firstOpenPrize(s) {
-    const i = s.prizes.findIndex(p => p.qty - given(s, p) > 0);
-    return i < 0 ? 0 : i;
+  function renderSlots(s, us) {
+    const box = $("#slots");
+    box.textContent = "";
+    const items = state.round
+      ? state.round.items
+      : us.filter(u => !u.winner).slice(0, PER_ROUND).map(u => ({ unit: u, pick: null }));
+    if (!items.length) {
+      box.append(el("p", "slots-done", "Semua hadiah sesi ini sudah diundi."));
+      return;
+    }
+    items.forEach((it, i) => {
+      const card = el("div", "slot" + (it.pick ? " picked" : ""));
+      card.dataset.i = i;
+      const head = el("div", "slot-prize");
+      const img = el("img");
+      setPrizeImage(img, it.unit.prize);
+      head.append(img, el("span", "", it.unit.prize.name));
+      const no = el("p", "slot-no", it.pick ? pad(it.pick.nomor) : "???");
+      const nm = el("p", "slot-name", it.pick ? it.pick.nama : "Siap diundi");
+      const dp = el("p", "slot-dept", it.pick ? (it.pick.departemen || "") : "");
+      card.append(head, no, nm, dp);
+      if (state.round && it.pick && !state.spinning) {
+        const redo = el("button", "btn ghost sm slot-redo", "Tidak hadir, undi ulang");
+        redo.type = "button";
+        redo.disabled = state.saving;
+        redo.onclick = () => redrawOne(i);
+        card.append(redo);
+      }
+      box.append(card);
+    });
   }
 
-  function clearRoll() {
-    $("#roll").className = "roll";
-    $("#roll-no").textContent = "???";
-    $("#roll-name").textContent = "Siap diundi";
-    $("#roll-dept").textContent = "";
-    $("#stage-msg").textContent = "";
+  // Jumlah kolom papan dipilih supaya semua kotak muat di area papan dengan kotak sebesar mungkin.
+  function layoutBoard() {
+    const board = $("#board");
+    const n = board.children.length;
+    if (!n) return;
+    const W = board.clientWidth, H = board.clientHeight, gap = 8;
+    const narrow = window.innerWidth < 700 && !document.fullscreenElement;
+    let best = { c: 1, w: 0 };
+    for (let c = 1; c <= n; c++) {
+      const r = Math.ceil(n / c);
+      const w = (W - gap * (c - 1)) / c;
+      const h = (H - gap * (r - 1)) / r;
+      const size = narrow ? (w >= 96 ? w : 0) : Math.min(w, h / 1.32);
+      if (narrow ? c > best.c && size : size > best.w) best = { c, w: size };
+    }
+    if (narrow && !best.w) best = { c: 1, w: W };
+    board.style.gridTemplateColumns = `repeat(${best.c}, minmax(0, 1fr))`;
+    board.style.setProperty("--tw", Math.max(60, Math.floor((W - gap * (best.c - 1)) / best.c)) + "px");
+    board.classList.toggle("auto-h", narrow);
   }
+  window.addEventListener("resize", () => { if (state.tab === "undian") layoutBoard(); });
 
-  function showPerson(c, cls) {
-    $("#roll").className = "roll " + (cls || "");
-    $("#roll-no").textContent = pad(c.nomor);
-    $("#roll-name").textContent = c.nama;
-    $("#roll-dept").textContent = c.departemen || "";
+  function slotEl(i) { return $(`#slots .slot[data-i="${i}"]`); }
+
+  function showInSlot(i, c, cls) {
+    const card = slotEl(i);
+    if (!card) return;
+    card.className = "slot " + (cls || "");
+    $(".slot-no", card).textContent = pad(c.nomor);
+    $(".slot-name", card).textContent = c.nama;
+    $(".slot-dept", card).textContent = c.departemen || "";
   }
 
   const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const reduceMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  // Animasi beberapa kartu sekaligus; kartu ke-k berhenti sedikit lebih lambat dari kartu sebelumnya.
+  async function rollSlots(indices, candidates, picks) {
+    if (reduceMotion() || candidates.length <= 1) {
+      indices.forEach((i, k) => showInSlot(i, picks[k], "picked winner"));
+      return;
+    }
+    const base = 30, extra = 12;
+    const stopAt = indices.map((_, k) => base + k * extra);
+    const total = stopAt[stopAt.length - 1];
+    for (let step = 0; step <= total; step++) {
+      indices.forEach((i, k) => {
+        if (step < stopAt[k]) showInSlot(i, candidates[randInt(candidates.length)], "rolling");
+        else if (step === stopAt[k]) showInSlot(i, picks[k], "picked winner");
+      });
+      // Melambat menjelang kartu yang sedang berjalan berhenti.
+      const next = stopAt.find(x => x >= step);
+      const left = next - step, span = base;
+      await sleep(40 + Math.pow(Math.max(0, span - left) / span, 3) * 220);
+    }
+  }
+
+  function choose(candidates, n) {
+    const bag = candidates.slice(), out = [];
+    while (out.length < n && bag.length) out.push(bag.splice(randInt(bag.length), 1)[0]);
+    return out;
+  }
 
   async function spin() {
-    if (state.spinning || state.pending) return;
+    if (locked()) return;
     state.spinning = true;
     const msg = $("#stage-msg");
     msg.className = "status stage-msg";
     msg.textContent = "Mengambil data terbaru…";
     renderDraw();
     const fresh = await refresh();
-    if (!fresh) {
-      state.spinning = false;
-      msg.className = "status stage-msg err";
-      msg.textContent = "Gagal mengambil data terbaru. Cek internet lalu putar lagi.";
-      renderDraw();
-      return;
-    }
-    const s = session(), p = currentPrize();
+    const s = session();
+    const open = units(s).filter(u => !u.winner);
     const candidates = pool();
-    if (!p || p.qty - given(s, p) <= 0) {
-      state.spinning = false;
-      msg.textContent = "Hadiah ini sudah habis. Pilih hadiah lain.";
-      renderDraw();
-      return;
-    }
-    if (!candidates.length) {
-      state.spinning = false;
-      msg.textContent = "Tidak ada peserta terverifikasi yang belum menang.";
-      renderDraw();
-      return;
-    }
-    msg.textContent = "";
-    const pick = candidates[randInt(candidates.length)];
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (!reduce && candidates.length > 1) {
-      // Animasi: nama berganti cepat lalu melambat sampai berhenti di pemenang yang sudah ditentukan.
-      const steps = 34;
-      for (let i = 0; i < steps; i++) {
-        showPerson(candidates[randInt(candidates.length)], "rolling");
-        await sleep(40 + Math.pow(i / steps, 3) * 320);
-      }
-    }
-    showPerson(pick, "winner");
-    state.pending = { checkin: pick, sesi: s.id, prize: p };
+    const stop = text => { state.spinning = false; msg.className = "status stage-msg" + (text ? " err" : ""); msg.textContent = text; renderDraw(); };
+    if (!fresh) return stop("Gagal mengambil data terbaru. Cek internet lalu putar lagi.");
+    if (!open.length) return stop("Semua hadiah sesi ini sudah diundi.");
+    if (!candidates.length) return stop("Tidak ada peserta terverifikasi yang belum menang.");
+    const n = Math.min(PER_ROUND, open.length, candidates.length);
+    const picks = choose(candidates, n);
+    state.round = { sesi: s.id, items: open.slice(0, n).map((u, k) => ({ unit: u, pick: picks[k] })) };
+    msg.textContent = candidates.length < PER_ROUND && open.length > n ? `Peserta tersisa hanya ${candidates.length}.` : "";
+    // Tampilkan kartu kosong dulu, lalu jalankan animasi.
+    const keep = state.round.items.map(it => it.pick);
+    state.round.items.forEach(it => { it.pick = null; });
+    renderDraw();
+    state.round.items.forEach((it, k) => { it.pick = keep[k]; });
+    await rollSlots(state.round.items.map((_, i) => i), candidates, keep);
     state.spinning = false;
     renderDraw();
   }
 
-  async function accept() {
-    const pend = state.pending;
-    if (!pend) return;
-    const btn = $("#btn-accept"), msg = $("#stage-msg");
-    btn.disabled = true;
-    $("#btn-redraw").disabled = true;
+  async function redrawOne(i) {
+    const round = state.round;
+    if (!round || state.spinning || state.saving) return;
+    const it = round.items[i];
+    state.skipped.add(Number(it.pick.nomor));
+    saveSkipped();
+    const taken = new Set(round.items.map(x => Number(x.pick.nomor)));
+    const candidates = pool().filter(c => !taken.has(Number(c.nomor)));
+    const msg = $("#stage-msg");
     msg.className = "status stage-msg";
-    msg.textContent = "Menyimpan…";
-    try {
-      const out = await api("win", { nomor: pend.checkin.nomor, sesi: pend.sesi, hadiah: pend.prize.name, jumlah: pend.prize.qty });
-      if (!out.ok) {
-        state.pending = null;
-        clearRoll();
-        msg.className = "status stage-msg err";
-        msg.textContent = out.error + (out.code === "soldout" ? "" : " Silakan putar lagi.");
-        await refresh();
-        return;
-      }
-      state.winners.push({ waktu: new Date().toISOString(), sesi: pend.sesi, hadiah: pend.prize.name, nomor: pend.checkin.nomor, nik: pend.checkin.nik, nama: pend.checkin.nama, departemen: pend.checkin.departemen });
-      state.pending = null;
-      msg.className = "status stage-msg ok";
-      msg.textContent = `Tersimpan: ${pad(pend.checkin.nomor)} ${pend.checkin.nama} mendapat ${pend.prize.name}.`;
-      const s = session();
-      if (pend.prize.qty - given(s, pend.prize) <= 0) state.prizeIdx = firstOpenPrize(s);
-      renderAll();
-    } catch (err) {
-      msg.className = "status stage-msg err";
-      msg.textContent = "Belum tersimpan (" + err.message + "). Tekan Sah lagi.";
-    } finally {
-      btn.disabled = false;
-      $("#btn-redraw").disabled = false;
+    if (!candidates.length) {
+      round.items.splice(i, 1);
+      msg.textContent = "Tidak ada peserta lain untuk diundi.";
+      if (!round.items.length) state.round = null;
+      renderDraw();
+      return;
     }
+    msg.textContent = "";
+    state.spinning = true;
+    const pick = candidates[randInt(candidates.length)];
+    it.pick = null;
+    renderDraw();
+    it.pick = pick;
+    await rollSlots([i], candidates, [pick]);
+    state.spinning = false;
+    renderDraw();
   }
 
-  function redraw() {
-    const pend = state.pending;
-    if (!pend) return;
-    state.skipped.add(Number(pend.checkin.nomor));
-    saveSkipped();
-    state.pending = null;
-    clearRoll();
-    spin();
+  // Kartu terbang dari bawah ke kotak hadiahnya.
+  async function flyToTile(card, key) {
+    const tile = $$("#board .tile").find(t => t.dataset.key === key);
+    if (!card || !tile || reduceMotion() || !card.animate) return;
+    const a = card.getBoundingClientRect(), b = tile.getBoundingClientRect();
+    const ghost = card.cloneNode(true);
+    ghost.classList.add("ghost");
+    $$("button", ghost).forEach(x => x.remove());
+    Object.assign(ghost.style, { position: "fixed", left: a.left + "px", top: a.top + "px", width: a.width + "px", height: a.height + "px", margin: 0, zIndex: 50 });
+    (document.fullscreenElement || document.body).append(ghost);
+    card.style.visibility = "hidden";
+    const dx = b.left + b.width / 2 - (a.left + a.width / 2), dy = b.top + b.height / 2 - (a.top + a.height / 2);
+    const sc = Math.min(b.width / a.width, b.height / a.height);
+    const anim = ghost.animate([
+      { transform: "translate(0,0) scale(1)", opacity: 1 },
+      { transform: `translate(${dx * 0.15}px, ${dy * 0.15 - 30}px) scale(1.06)`, opacity: 1, offset: 0.25 },
+      { transform: `translate(${dx}px, ${dy}px) scale(${sc})`, opacity: 0.15 }
+    ], { duration: 900, easing: "cubic-bezier(.5,0,.2,1)" });
+    await anim.finished.catch(() => {});
+    ghost.remove();
+  }
+
+  async function accept() {
+    const round = state.round;
+    if (!round || state.saving || state.spinning) return;
+    state.saving = true;
+    const msg = $("#stage-msg");
+    msg.className = "status stage-msg";
+    msg.textContent = "Menyimpan…";
+    renderDraw();
+    const saved = [], failed = [];
+    let netErr = null;
+    for (const it of round.items) {
+      try {
+        const out = await api("win", { nomor: it.pick.nomor, sesi: round.sesi, hadiah: it.unit.prize.name, jumlah: it.unit.prize.qty });
+        if (out.ok) saved.push(it);
+        else failed.push(`${pad(it.pick.nomor)} ${it.pick.nama}: ${out.error}`);
+      } catch (err) {
+        netErr = err;
+        break;
+      }
+    }
+    // Animasi naik untuk yang tersimpan.
+    const cards = saved.map(it => slotEl(round.items.indexOf(it)));
+    await Promise.all(saved.map((it, k) => sleep(k * 220).then(() => flyToTile(cards[k], it.unit.key))));
+    saved.forEach(it => {
+      state.winners.push({ waktu: new Date().toISOString(), sesi: round.sesi, hadiah: it.unit.prize.name, nomor: it.pick.nomor, nik: it.pick.nik, nama: it.pick.nama, departemen: it.pick.departemen });
+    });
+    // Yang belum terkirim karena internet tetap di kartu supaya bisa ditekan Sah lagi.
+    const savedSet = new Set(saved);
+    const rest = netErr ? round.items.filter(it => !savedSet.has(it) && !failed.some(f => f.startsWith(pad(it.pick.nomor) + " "))) : [];
+    state.round = rest.length ? { sesi: round.sesi, items: rest } : null;
+    state.saving = false;
+    state.justWon = new Set(units(session()).filter(u => u.winner && saved.some(it => Number(it.pick.nomor) === Number(u.winner.nomor))).map(u => u.key));
+    const parts = [];
+    if (saved.length) parts.push(`Tersimpan ${saved.length} pemenang.`);
+    if (failed.length) parts.push("Tidak tersimpan: " + failed.join("; ") + ". Putar lagi untuk hadiah itu.");
+    if (netErr) parts.push(`Belum tersimpan (${netErr.message}). Tekan Sah lagi.`);
+    msg.className = "status stage-msg " + (failed.length || netErr ? "err" : "ok");
+    msg.textContent = parts.join(" ");
+    renderAll();
+    setTimeout(() => { state.justWon = new Set(); $$("#board .tile.just").forEach(t => t.classList.remove("just")); }, 2600);
+    if (failed.length) refresh();
   }
 
   $("#btn-spin").onclick = spin;
   $("#btn-accept").onclick = accept;
-  $("#btn-redraw").onclick = redraw;
   $("#btn-fs").onclick = () => {
     const st = $("#stage");
     if (document.fullscreenElement) document.exitFullscreen();
@@ -515,6 +633,7 @@
   };
   document.addEventListener("fullscreenchange", () => {
     $("#btn-fs").textContent = document.fullscreenElement ? "Keluar layar penuh" : "Layar penuh";
+    requestAnimationFrame(layoutBoard);
   });
 
   // ---- Rekap ----
@@ -602,7 +721,7 @@
   $("#dummy-banner").hidden = !prizeCfg.dummy;
   // Muat ulang otomatis supaya check-in baru dan verifikasi dari HP tim lain ikut tampil.
   setInterval(() => {
-    if (!state.pin || document.hidden || state.spinning || state.pending) return;
+    if (!state.pin || document.hidden || state.spinning || state.saving || state.round) return;
     refresh();
   }, 15000);
   let savedPin = "";

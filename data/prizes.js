@@ -1,11 +1,12 @@
-// Daftar hadiah doorprize per sesi. SEMUA DATA DI BAWAH MASIH CONTOH (dummy) untuk simulasi.
-// Ganti nama, jumlah, dan gambar setelah hadiah dibeli, lalu ubah dummy menjadi false.
+// Daftar hadiah doorprize per sesi. Sesi 1 sudah memakai daftar hadiah asli (30 unit).
+// Sesi 2 dan Sesi 3 MASIH CONTOH: ganti nama, jumlah, dan gambarnya, lalu ubah dummy menjadi false.
+// Urutan di sini = urutan kotak di layar undian dan urutan hadiah yang diundi (3 sekaligus).
 //
 // - name  : nama hadiah seperti yang akan tampil di layar. Jangan diubah setelah undian sesi itu dimulai,
 //           karena hitungan "sisa" dicocokkan dengan nama ini di tab Pemenang.
 // - qty   : jumlah unit hadiah itu.
 // - image : file gambar di folder assets/prizes/ (misal "assets/prizes/tumbler.jpg"). Kosongkan bila belum ada;
-//           layar undian akan memakai gambar pengganti.
+//           layar undian akan memakai gambar pengganti. Gambar .svg bawaan hanya ikon; foto asli hadiah lebih baik.
 window.PRIZE_CONFIG = {
   dummy: true,
   sessions: [
@@ -14,14 +15,31 @@ window.PRIZE_CONFIG = {
       title: "Sesi 1",
       subtitle: "Doorprize",
       prizes: [
-        { name: "Tumbler (contoh)", qty: 4, image: "" },
-        { name: "Payung (contoh)", qty: 3, image: "" },
-        { name: "Powerbank (contoh)", qty: 3, image: "" },
-        { name: "Headset (contoh)", qty: 3, image: "" },
-        { name: "Voucher belanja (contoh)", qty: 4, image: "" },
-        { name: "Kipas mini (contoh)", qty: 2, image: "" },
-        { name: "Mug (contoh)", qty: 3, image: "" },
-        { name: "Speaker mini (contoh)", qty: 3, image: "" }
+        { name: "Pel Spray Mop", qty: 2, image: "assets/prizes/spray-mop.svg" },
+        { name: "Chopper", qty: 1, image: "assets/prizes/chopper.svg" },
+        { name: "Kompor Portable", qty: 1, image: "assets/prizes/kompor-portable.svg" },
+        { name: "Hair Dryer", qty: 1, image: "assets/prizes/hair-dryer.svg" },
+        { name: "Setrika Maspion", qty: 1, image: "assets/prizes/setrika.svg" },
+        { name: "Headphone", qty: 1, image: "assets/prizes/headphone.svg" },
+        { name: "Kursi Lipat", qty: 1, image: "assets/prizes/kursi-lipat.svg" },
+        { name: "Silicone Set", qty: 2, image: "assets/prizes/silicone-set.svg" },
+        { name: "Pan", qty: 1, image: "assets/prizes/pan.svg" },
+        { name: "Setrika Philips Seri 500", qty: 1, image: "assets/prizes/setrika.svg" },
+        { name: "Panci", qty: 1, image: "assets/prizes/panci.svg" },
+        { name: "Set Perkakas", qty: 2, image: "assets/prizes/perkakas.svg" },
+        { name: "Blender", qty: 1, image: "assets/prizes/blender.svg" },
+        { name: "Panggangan Roti", qty: 1, image: "assets/prizes/toaster.svg" },
+        { name: "Lemari Napoly 3 Tingkat", qty: 1, image: "assets/prizes/lemari-3-tingkat.svg" },
+        { name: "Set Pisau", qty: 1, image: "assets/prizes/set-pisau.svg" },
+        { name: "Stand Mixer", qty: 1, image: "assets/prizes/stand-mixer.svg" },
+        { name: "Oven Toaster Black", qty: 1, image: "assets/prizes/oven.svg" },
+        { name: "Oven", qty: 1, image: "assets/prizes/oven.svg" },
+        { name: "Xiaomi Smart Band 11 Active", qty: 2, image: "assets/prizes/smart-band.svg" },
+        { name: "Air Fryer", qty: 2, image: "assets/prizes/air-fryer.svg" },
+        { name: "Vacuum Cleaner", qty: 1, image: "assets/prizes/vacuum.svg" },
+        { name: "Bed Cover", qty: 1, image: "assets/prizes/bed-cover.svg" },
+        { name: "Rice Cooker", qty: 1, image: "assets/prizes/rice-cooker.svg" },
+        { name: "Kirin Set Blender", qty: 1, image: "assets/prizes/blender.svg" }
       ]
     },
     {

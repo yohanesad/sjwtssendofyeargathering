@@ -12,7 +12,7 @@
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
   <link rel="stylesheet" href="css/style.css">
-  <link rel="stylesheet" href="css/event.css?v=3">
+  <link rel="stylesheet" href="css/event.css?v=4">
 </head>
 <body class="page-admin">
   <!-- Masuk -->
@@ -43,7 +43,7 @@
         <button class="btn ghost sm" type="button" id="btn-logout">Keluar</button>
       </div>
     </header>
-    <p class="dummy-banner" id="dummy-banner" hidden>Daftar hadiah masih <b>data contoh</b> untuk simulasi. Ganti di <code>data/prizes.js</code> sebelum acara.</p>
+    <p class="dummy-banner" id="dummy-banner" hidden>Sebagian daftar hadiah masih <b>data contoh</b> (bertanda "contoh"). Ganti di <code>data/prizes.js</code> sebelum acara.</p>
     <p class="adm-error" id="adm-error" role="alert" hidden></p>
 
     <!-- Tab Verifikasi -->
@@ -93,43 +93,30 @@
     </section>
 
     <!-- Tab Undian -->
-    <section class="adm-panel" id="tab-undian" hidden>
+    <section class="adm-panel wide" id="tab-undian" hidden>
       <div class="tabs" id="sess-tabs"></div>
-      <div class="draw-grid">
-        <div class="stage" id="stage">
+      <div class="stage" id="stage">
+        <header class="stage-head">
           <p class="stage-sess" id="stage-sess"></p>
-          <div class="stage-prize">
-            <img id="prize-img" alt="" src="assets/prizes/placeholder.svg">
-            <div>
-              <p class="prize-name" id="prize-name"></p>
-              <p class="prize-left" id="prize-left"></p>
-            </div>
-          </div>
-          <div class="roll" id="roll">
-            <p class="roll-no" id="roll-no">???</p>
-            <p class="roll-name" id="roll-name">Siap diundi</p>
-            <p class="roll-dept" id="roll-dept"></p>
-          </div>
-          <div class="stage-actions">
-            <button class="btn big" type="button" id="btn-spin">Putar</button>
-            <button class="btn big ok" type="button" id="btn-accept" hidden>Sah, simpan pemenang</button>
-            <button class="btn ghost" type="button" id="btn-redraw" hidden>Tidak ada di tempat, undi ulang</button>
-          </div>
+          <p class="stage-count" id="stage-count"></p>
+        </header>
+        <div class="board" id="board" aria-label="Daftar hadiah dan pemenang"></div>
+        <div class="slots" id="slots" aria-live="polite"></div>
+        <div class="stage-actions">
+          <button class="btn big" type="button" id="btn-spin">Putar</button>
+          <button class="btn big ok" type="button" id="btn-accept" hidden>Sah, simpan pemenang</button>
           <p class="status stage-msg" id="stage-msg" role="status"></p>
           <button class="btn ghost sm fs-btn" type="button" id="btn-fs">Layar penuh</button>
         </div>
-        <aside class="draw-side">
-          <p class="pool" id="pool"></p>
-          <h3>Hadiah sesi ini</h3>
-          <div id="prize-list" class="prize-list"></div>
-          <h3>Pemenang sesi ini</h3>
-          <ol id="sess-winners" class="win-list"></ol>
-          <div id="skip-box" hidden>
-            <h3>Dilewati (tidak di tempat)</h3>
-            <p class="v-hint">Tidak ikut diundi lagi sampai dikembalikan.</p>
-            <div id="skip-list" class="chips"></div>
-          </div>
-        </aside>
+      </div>
+      <div class="draw-info">
+        <p class="pool" id="pool"></p>
+        <p class="v-hint">Putar mengundi 3 hadiah berikutnya sekaligus (urutan sesuai daftar hadiah). Kalau pemenang tidak ada di tempat, tekan <b>Tidak hadir</b> di kartunya: hanya kartu itu yang diundi ulang. Setelah semua hadir, tekan <b>Sah</b>.</p>
+        <div id="skip-box" hidden>
+          <h3>Dilewati (tidak di tempat)</h3>
+          <p class="v-hint">Tidak ikut diundi lagi sampai dikembalikan.</p>
+          <div id="skip-list" class="chips"></div>
+        </div>
       </div>
     </section>
 
@@ -153,8 +140,8 @@
   </div>
 
   <script src="data/config.js"></script>
-  <script src="data/prizes.js?v=3"></script>
-  <script src="js/supa.js?v=3"></script>
-  <script src="js/admin.js?v=3"></script>
+  <script src="data/prizes.js?v=4"></script>
+  <script src="js/supa.js?v=4"></script>
+  <script src="js/admin.js?v=4"></script>
 </body>
 </html>
