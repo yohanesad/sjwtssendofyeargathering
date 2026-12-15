@@ -285,6 +285,16 @@ begin
     end if;
     return jsonb_build_object('ok', true, 'nomor', v_nomor);
 
+  -- Hapus pemenang (semua sesi, atau satu sesi bila p_args.sesi diisi). Data check-in tetap.
+  elsif p_action = 'reset_winners' then
+    if coalesce(a->>'konfirmasi', '') <> 'HAPUS' then
+      return jsonb_build_object('ok', false, 'error', 'Ketik HAPUS untuk konfirmasi.');
+    end if;
+    v_sesi := nullif(gathering.norm_text(a->>'sesi'), '');
+    delete from gathering.winners w where v_sesi is null or w.sesi = v_sesi;
+    get diagnostics v_n = row_count;
+    return jsonb_build_object('ok', true, 'dihapus', v_n, 'sesi', v_sesi);
+
   elsif p_action = 'set_open' then
     update gathering.settings s set value = case when (a->>'open')::boolean then 'true' else 'false' end
       where s.key = 'checkin_open';

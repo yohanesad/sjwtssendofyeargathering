@@ -12,7 +12,7 @@
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
   <link rel="stylesheet" href="css/style.css">
-  <link rel="stylesheet" href="css/event.css?v=4">
+  <link rel="stylesheet" href="css/event.css?v=5">
 </head>
 <body class="page-admin">
   <!-- Masuk -->
@@ -36,6 +36,7 @@
         <button class="tab active" data-tab="verif" role="tab">Verifikasi</button>
         <button class="tab" data-tab="undian" role="tab">Undian</button>
         <button class="tab" data-tab="rekap" role="tab">Rekap</button>
+        <button class="tab" data-tab="setting" role="tab">Pengaturan</button>
       </nav>
       <div class="adm-sync">
         <span id="sync">Memuat…</span>
@@ -83,13 +84,6 @@
           <p class="status" role="status"></p>
         </form>
       </details>
-
-      <details class="card manual danger">
-        <summary>Hapus data uji coba</summary>
-        <p class="v-hint">Menghapus <b>semua</b> check-in dan pemenang (nomor mulai lagi dari 001). Pakai setelah gladi, sebelum hari H. Tidak bisa dibatalkan.</p>
-        <button class="btn ghost sm" type="button" id="btn-reset">Hapus semua data check-in &amp; pemenang</button>
-        <p class="status" id="reset-msg" role="status"></p>
-      </details>
     </section>
 
     <!-- Tab Undian -->
@@ -108,10 +102,22 @@
           <p class="status stage-msg" id="stage-msg" role="status"></p>
           <button class="btn ghost sm fs-btn" type="button" id="btn-fs">Layar penuh</button>
         </div>
+        <dialog class="edit-dlg" id="edit-dlg" aria-labelledby="ed-title">
+          <h3 id="ed-title">Edit pemenang</h3>
+          <p class="ed-prize" id="ed-prize"></p>
+          <p class="ed-who" id="ed-who"></p>
+          <p class="v-hint">Salah tekan Sah atau pemenangnya ternyata tidak ada di tempat?</p>
+          <div class="ed-actions">
+            <button class="btn" type="button" id="ed-redraw">Tidak hadir, undi ulang hadiah ini</button>
+            <button class="btn ghost" type="button" id="ed-cancel">Batalkan pemenang saja</button>
+            <button class="btn ghost sm" type="button" id="ed-close">Tutup</button>
+          </div>
+          <p class="status" id="ed-msg" role="status"></p>
+        </dialog>
       </div>
       <div class="draw-info">
         <p class="pool" id="pool"></p>
-        <p class="v-hint">Putar mengundi 3 hadiah berikutnya sekaligus (urutan sesuai daftar hadiah). Kalau pemenang tidak ada di tempat, tekan <b>Tidak hadir</b> di kartunya: hanya kartu itu yang diundi ulang. Setelah semua hadir, tekan <b>Sah</b>.</p>
+        <p class="v-hint">Putar mengundi 3 hadiah berikutnya sekaligus (urutan sesuai daftar hadiah). Kalau pemenang tidak ada di tempat, tekan <b>Tidak hadir</b> di kartunya: hanya kartu itu yang diundi ulang. Setelah semua hadir, tekan <b>Sah</b>. Salah tekan Sah? Arahkan kursor ke kotak hadiahnya lalu tekan <b>✎</b>.</p>
         <div id="skip-box" hidden>
           <h3>Dilewati (tidak di tempat)</h3>
           <p class="v-hint">Tidak ikut diundi lagi sampai dikembalikan.</p>
@@ -137,11 +143,35 @@
         <ol id="cons-list" class="win-list"></ol>
       </div>
     </section>
+
+    <!-- Tab Pengaturan -->
+    <section class="adm-panel" id="tab-setting" hidden>
+      <div class="card set-card">
+        <h3>Set ulang pemenang</h3>
+        <p class="v-hint">Pemenang dihapus dan hadiahnya bisa diundi lagi. Data check-in peserta <b>tetap</b>. Tidak bisa dibatalkan.</p>
+        <div id="set-sessions" class="set-rows"></div>
+        <p class="status" id="set-win-msg" role="status"></p>
+      </div>
+      <div class="card set-card">
+        <h3>Daftar "tidak hadir"</h3>
+        <p class="v-hint">Peserta yang dilewati saat undian tidak ikut diundi lagi. Daftar ini tersimpan di browser laptop ini saja.</p>
+        <div class="set-row">
+          <span><b id="set-skip-n">0</b> peserta dilewati</span>
+          <button class="btn ghost sm" type="button" id="btn-clear-skip">Kembalikan semua ke undian</button>
+        </div>
+      </div>
+      <div class="card set-card danger">
+        <h3>Hapus data uji coba</h3>
+        <p class="v-hint">Menghapus <b>semua</b> check-in dan pemenang (nomor mulai lagi dari 001). Pakai setelah gladi, sebelum hari H. Tidak bisa dibatalkan.</p>
+        <button class="btn ghost sm" type="button" id="btn-reset">Hapus semua data check-in &amp; pemenang</button>
+        <p class="status" id="reset-msg" role="status"></p>
+      </div>
+    </section>
   </div>
 
   <script src="data/config.js"></script>
   <script src="data/prizes.js?v=4"></script>
   <script src="js/supa.js?v=4"></script>
-  <script src="js/admin.js?v=5"></script>
+  <script src="js/admin.js?v=6"></script>
 </body>
 </html>

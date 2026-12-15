@@ -126,7 +126,7 @@
   $$(".adm-tabs .tab").forEach(b => b.onclick = () => {
     state.tab = b.dataset.tab;
     $$(".adm-tabs .tab").forEach(x => x.classList.toggle("active", x === b));
-    ["verif", "undian", "rekap"].forEach(t => { $("#tab-" + t).hidden = t !== state.tab; });
+    ["verif", "undian", "rekap", "setting"].forEach(t => { $("#tab-" + t).hidden = t !== state.tab; });
     renderAll();
   });
 
@@ -145,6 +145,7 @@
     if (state.tab === "verif") renderVerif();
     if (state.tab === "undian") renderDraw();
     if (state.tab === "rekap") renderRekap();
+    if (state.tab === "setting") renderSetting();
   }
 
   // ---- Verifikasi ----
@@ -378,6 +379,15 @@
         win.append(el("b", "", pad(u.winner.nomor)), el("span", "", u.winner.nama));
       }
       t.append(box, el("p", "tile-name", u.prize.name), win);
+      if (u.winner) {
+        const ed = el("button", "tile-edit", "✎");
+        ed.type = "button";
+        ed.title = "Edit pemenang";
+        ed.setAttribute("aria-label", `Edit pemenang ${u.prize.name}`);
+        ed.disabled = lock;
+        ed.onclick = () => openEdit(u);
+        t.append(ed);
+      }
       board.append(t);
     });
     layoutBoard();
@@ -502,7 +512,9 @@
     return out;
   }
 
-  async function spin() {
+  // prizeName diisi bila hanya mengundi ulang satu hadiah (dari tombol edit).
+  async function spin(prizeName) {
+    if (typeof prizeName !== "string") prizeName = null;
     if (locked()) return;
     state.spinning = true;
     const msg = $("#stage-msg");
@@ -511,13 +523,13 @@
     renderDraw();
     const fresh = await refresh();
     const s = session();
-    const open = units(s).filter(u => !u.winner);
+    const open = units(s).filter(u => !u.winner && (!prizeName || u.prize.name === prizeName));
     const candidates = pool();
     const stop = text => { state.spinning = false; msg.className = "status stage-msg" + (text ? " err" : ""); msg.textContent = text; renderDraw(); };
     if (!fresh) return stop("Gagal mengambil data terbaru. Cek internet lalu putar lagi.");
     if (!open.length) return stop("Semua hadiah sesi ini sudah diundi.");
     if (!candidates.length) return stop("Tidak ada peserta terverifikasi yang belum menang.");
-    const n = Math.min(PER_ROUND, open.length, candidates.length);
+    const n = Math.min(prizeName ? 1 : PER_ROUND, open.length, candidates.length);
     const picks = choose(candidates, n);
     state.round = { sesi: s.id, items: open.slice(0, n).map((u, k) => ({ unit: u, pick: picks[k] })) };
     msg.textContent = candidates.length < PER_ROUND && open.length > n ? `Peserta tersisa hanya ${candidates.length}.` : "";
@@ -624,7 +636,49 @@
     if (failed.length) refresh();
   }
 
-  $("#btn-spin").onclick = spin;
+  $("#btn-spin").onclick = () => spin();
+
+  // ---- Edit pemenang (salah tekan Sah / ternyata tidak ada) ----
+  let editing = null;
+  function openEdit(u) {
+    if (locked() || !u.winner) return;
+    editing = { sesi: session().id, prize: u.prize, winner: u.winner };
+    $("#ed-prize").textContent = u.prize.name;
+    $("#ed-who").textContent = `${pad(u.winner.nomor)} · ${u.winner.nama}` + (u.winner.departemen ? ` · ${u.winner.departemen}` : "");
+    $("#ed-msg").textContent = "";
+    $$("#edit-dlg .ed-actions button").forEach(b => { b.disabled = false; });
+    $("#edit-dlg").showModal();
+  }
+  async function editAction(redraw) {
+    const ed = editing;
+    if (!ed) return;
+    const msg = $("#ed-msg");
+    $$("#edit-dlg .ed-actions button").forEach(b => { b.disabled = true; });
+    msg.className = "status";
+    msg.textContent = "Menyimpan…";
+    try {
+      const out = await api("cancel", { nomor: ed.winner.nomor });
+      if (!out.ok) throw new Error(out.error);
+      if (redraw) { state.skipped.add(Number(ed.winner.nomor)); saveSkipped(); }
+      state.winners = state.winners.filter(w => Number(w.nomor) !== Number(ed.winner.nomor));
+      editing = null;
+      $("#edit-dlg").close();
+      const m = $("#stage-msg");
+      m.className = "status stage-msg ok";
+      m.textContent = `${pad(ed.winner.nomor)} ${ed.winner.nama} dibatalkan dari ${ed.prize.name}.` + (redraw ? " Mengundi ulang…" : " Hadiah ini akan ikut di putaran berikutnya.");
+      renderDraw();
+      if (redraw) await spin(ed.prize.name);
+      else refresh();
+    } catch (err) {
+      msg.className = "status err";
+      msg.textContent = "Gagal: " + err.message;
+      $$("#edit-dlg .ed-actions button").forEach(b => { b.disabled = false; });
+    }
+  }
+  $("#ed-redraw").onclick = () => editAction(true);
+  $("#ed-cancel").onclick = () => editAction(false);
+  $("#ed-close").onclick = () => { editing = null; $("#edit-dlg").close(); };
+  $("#edit-dlg").addEventListener("close", () => { editing = null; });
   $("#btn-accept").onclick = accept;
   $("#btn-fs").onclick = () => {
     const st = $("#stage");
@@ -715,6 +769,53 @@
     const m = $("#cons-msg");
     try { await navigator.clipboard.writeText(text); m.textContent = "Tersalin. Tempel di Sheet atau chat."; }
     catch (e) { m.textContent = "Browser menolak menyalin; pakai Unduh CSV."; }
+  };
+
+  // ---- Pengaturan ----
+  function renderSetting() {
+    const box = $("#set-sessions");
+    box.textContent = "";
+    const row = (label, count, sesi) => {
+      const r = el("div", "set-row");
+      const t = el("span");
+      t.append(document.createTextNode(label + " — "), el("b", "", String(count)), document.createTextNode(" pemenang"));
+      const b = el("button", "btn ghost sm", sesi ? "Hapus pemenang sesi ini" : "Hapus semua pemenang");
+      b.type = "button";
+      b.disabled = !count;
+      b.onclick = () => resetWinners(sesi, label, count);
+      r.append(t, b);
+      box.append(r);
+    };
+    prizeCfg.sessions.forEach(x => row(`${x.title} · ${x.subtitle}`, state.winners.filter(w => String(w.sesi) === String(x.id)).length, x.id));
+    // Pemenang dengan sesi yang tidak ada di data/prizes.js tetap ikut terhitung di "Semua sesi".
+    row("Semua sesi", state.winners.length, null);
+    $("#set-skip-n").textContent = state.skipped.size;
+    $("#btn-clear-skip").disabled = !state.skipped.size;
+  }
+
+  async function resetWinners(sesi, label, count) {
+    const msg = $("#set-win-msg");
+    const typed = prompt(`Hapus ${count} pemenang (${label})? Hadiahnya bisa diundi lagi, data peserta tetap. Ketik HAPUS untuk melanjutkan.`);
+    if (typed === null) return;
+    if (typed.trim() !== "HAPUS") { msg.className = "status err"; msg.textContent = "Dibatalkan: konfirmasi tidak cocok."; return; }
+    try {
+      const out = await api("reset_winners", sesi ? { konfirmasi: "HAPUS", sesi } : { konfirmasi: "HAPUS" });
+      if (!out.ok) throw new Error(out.error);
+      if (!sesi) { state.skipped.clear(); saveSkipped(); }
+      msg.className = "status ok";
+      msg.textContent = `${out.dihapus} pemenang dihapus (${label}).` + (sesi ? "" : " Daftar tidak hadir juga dikosongkan.");
+      await refresh();
+    } catch (err) {
+      msg.className = "status err";
+      msg.textContent = "Gagal: " + err.message;
+    }
+  }
+
+  $("#btn-clear-skip").onclick = () => {
+    if (!confirm(`Kembalikan ${state.skipped.size} peserta yang dilewati ke daftar undian?`)) return;
+    state.skipped.clear();
+    saveSkipped();
+    renderSetting();
   };
 
   // ---- Mulai ----
