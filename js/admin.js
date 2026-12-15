@@ -6,7 +6,7 @@
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
   const VERIFIED = "Terverifikasi", WAITING = "Menunggu";
-  const PIN_KEY = "sjwtss-admin-pin", SKIP_KEY = "sjwtss-skipped";
+  const PIN_KEY = "sjwtss-admin-pin", SKIP_KEY = "sjwtss-skipped", ABSENT_KEY = "sjwtss-absent-log";
   const PLACEHOLDER = "assets/prizes/placeholder.svg";
 
   const state = {
@@ -14,14 +14,38 @@
     tab: "verif", filter: WAITING, query: "",
     sessionId: (prizeCfg.sessions[0] || {}).id,
     round: null, spinning: false, saving: false, justWon: new Set(),
-    skipped: new Set(readJson(SKIP_KEY, []))
+    skipped: new Set(), absent: readJson(ABSENT_KEY, [])
   };
 
   function readJson(key, fallback) {
     try { return JSON.parse(localStorage.getItem(key) || "null") || fallback; } catch (e) { return fallback; }
   }
-  function saveSkipped() {
-    try { localStorage.setItem(SKIP_KEY, JSON.stringify([...state.skipped])); } catch (e) { /* abaikan */ }
+  // Riwayat "tidak hadir" (per laptop). Orang berstatus "skipped" tidak ikut diundi.
+  // Status lain: "restored" (ternyata hadir, dijadikan pemenang lagi) dan "returned" (dikembalikan ke undian).
+  function saveAbsent() {
+    state.skipped = new Set(state.absent.filter(e => e.status === "skipped").map(e => Number(e.nomor)));
+    try {
+      localStorage.setItem(ABSENT_KEY, JSON.stringify(state.absent));
+      localStorage.setItem(SKIP_KEY, JSON.stringify([...state.skipped]));
+    } catch (e) { /* abaikan */ }
+  }
+  // Daftar lama (sebelum ada riwayat) ikut dipindahkan supaya tidak hilang.
+  readJson(SKIP_KEY, []).forEach(no => {
+    if (!state.absent.some(e => Number(e.nomor) === Number(no) && e.status === "skipped")) {
+      state.absent.push({ id: "lama-" + no, nomor: Number(no), nama: "", departemen: "", sesi: null, hadiah: null, waktu: null, status: "skipped", replacedBy: null });
+    }
+  });
+  saveAbsent();
+  function markAbsent(c, sesi, hadiah) {
+    const e = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7), nomor: Number(c.nomor), nama: c.nama, departemen: c.departemen || "",
+      sesi: String(sesi), hadiah, waktu: new Date().toISOString(), status: "skipped", replacedBy: null };
+    state.absent.push(e);
+    saveAbsent();
+    return e.id;
+  }
+  function returnToPool(nomor) {
+    state.absent.forEach(e => { if (Number(e.nomor) === Number(nomor) && e.status === "skipped") e.status = "returned"; });
+    saveAbsent();
   }
   const pad = n => String(n).padStart(3, "0");
   const time = iso => iso ? new Date(iso).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }) : "";
@@ -222,8 +246,7 @@
       const out = await api("delete", { nomor: c.nomor });
       if (!out.ok) throw new Error(out.error);
       state.checkins = state.checkins.filter(x => x.nomor !== c.nomor);
-      state.skipped.delete(Number(c.nomor));
-      saveSkipped();
+      returnToPool(c.nomor);
       renderStats();
       renderVerif();
     } catch (err) {
@@ -297,8 +320,8 @@
     try {
       const out = await api("reset", { konfirmasi: "HAPUS" });
       if (!out.ok) throw new Error(out.error);
-      state.skipped.clear();
-      saveSkipped();
+      state.absent = [];
+      saveAbsent();
       msg.className = "status ok";
       msg.textContent = `${out.dihapus} data check-in dan semua pemenang dihapus.`;
       refresh();
@@ -313,6 +336,8 @@
   // Satu putaran mengundi 3 hadiah berikutnya yang belum ada pemenangnya (urutan data/prizes.js).
   // Setelah "Sah", tiap kartu terbang naik ke kotak hadiahnya.
   const PER_ROUND = 3;
+  // perRound di data/prizes.js (misal 1 untuk hadiah emas) mengganti jumlah kartu per putaran.
+  const perRound = s => Math.max(1, Number(s && s.perRound) || PER_ROUND);
 
   function randInt(n) {
     // Angka acak kriptografis tanpa bias modulo.
@@ -401,22 +426,10 @@
     $("#pool").textContent = `Peserta yang bisa diundi: ${n}`;
     $("#btn-spin").hidden = !!state.round;
     $("#btn-spin").disabled = state.spinning || state.saving || !open || !n;
-    $("#btn-spin").textContent = open ? `Putar ${Math.min(PER_ROUND, open, n || PER_ROUND)} hadiah` : "Sesi selesai";
+    $("#btn-spin").textContent = open ? `Putar ${Math.min(perRound(s), open, n || perRound(s))} hadiah` : "Sesi selesai";
     $("#btn-accept").hidden = !state.round || state.spinning;
     $("#btn-accept").disabled = state.saving;
-    // Dilewati
-    const byNo = new Map(state.checkins.map(c => [Number(c.nomor), c]));
-    $("#skip-box").hidden = !state.skipped.size;
-    const sl = $("#skip-list");
-    sl.textContent = "";
-    state.skipped.forEach(no => {
-      const c = byNo.get(no);
-      const chip = el("button", "chip", `${pad(no)} ${c ? c.nama : ""} ↺`);
-      chip.title = "Kembalikan ke daftar undian";
-      chip.disabled = lock;
-      chip.onclick = () => { state.skipped.delete(no); saveSkipped(); renderDraw(); };
-      sl.append(chip);
-    });
+    renderAbsent(lock);
   }
 
   function renderSlots(s, us) {
@@ -424,7 +437,8 @@
     box.textContent = "";
     const items = state.round
       ? state.round.items
-      : us.filter(u => !u.winner).slice(0, PER_ROUND).map(u => ({ unit: u, pick: null }));
+      : us.filter(u => !u.winner).slice(0, perRound(s)).map(u => ({ unit: u, pick: null }));
+    box.classList.toggle("single", items.length === 1);
     if (!items.length) {
       box.append(el("p", "slots-done", "Semua hadiah sesi ini sudah diundi."));
       return;
@@ -446,6 +460,15 @@
         redo.disabled = state.saving;
         redo.onclick = () => redrawOne(i);
         card.append(redo);
+        const lastId = (it.absentIds || []).slice(-1)[0];
+        const last = lastId && state.absent.find(e => e.id === lastId);
+        if (last) {
+          const undo = el("button", "linkish slot-undo", `↶ ${pad(last.nomor)} ${last.nama} ternyata hadir`);
+          undo.type = "button";
+          undo.disabled = state.saving;
+          undo.onclick = () => restoreAbsent(last);
+          card.append(undo);
+        }
       }
       box.append(card);
     });
@@ -515,7 +538,7 @@
   }
 
   // prizeName diisi bila hanya mengundi ulang satu hadiah (dari tombol edit).
-  async function spin(prizeName) {
+  async function spin(prizeName, absentIds) {
     if (typeof prizeName !== "string") prizeName = null;
     if (locked()) return;
     state.spinning = true;
@@ -531,10 +554,10 @@
     if (!fresh) return stop("Gagal mengambil data terbaru. Cek internet lalu putar lagi.");
     if (!open.length) return stop("Semua hadiah sesi ini sudah diundi.");
     if (!candidates.length) return stop("Tidak ada peserta terverifikasi yang belum menang.");
-    const n = Math.min(prizeName ? 1 : PER_ROUND, open.length, candidates.length);
+    const n = Math.min(prizeName ? 1 : perRound(s), open.length, candidates.length);
     const picks = choose(candidates, n);
-    state.round = { sesi: s.id, items: open.slice(0, n).map((u, k) => ({ unit: u, pick: picks[k] })) };
-    msg.textContent = candidates.length < PER_ROUND && open.length > n ? `Peserta tersisa hanya ${candidates.length}.` : "";
+    state.round = { sesi: s.id, items: open.slice(0, n).map((u, k) => ({ unit: u, pick: picks[k], absentIds: k === 0 && absentIds ? absentIds.slice() : [] })) };
+    msg.textContent = candidates.length < perRound(s) && open.length > n ? `Peserta tersisa hanya ${candidates.length}.` : "";
     // Tampilkan kartu kosong dulu, lalu jalankan animasi.
     const keep = state.round.items.map(it => it.pick);
     state.round.items.forEach(it => { it.pick = null; });
@@ -549,8 +572,7 @@
     const round = state.round;
     if (!round || state.spinning || state.saving) return;
     const it = round.items[i];
-    state.skipped.add(Number(it.pick.nomor));
-    saveSkipped();
+    it.absentIds = (it.absentIds || []).concat(markAbsent(it.pick, round.sesi, it.unit.prize.name));
     const taken = new Set(round.items.map(x => Number(x.pick.nomor)));
     const candidates = pool().filter(c => !taken.has(Number(c.nomor)));
     const msg = $("#stage-msg");
@@ -619,12 +641,14 @@
     const cards = saved.map(it => slotEl(round.items.indexOf(it)));
     await Promise.all(saved.map((it, k) => sleep(k * 140).then(() => flyToTile(cards[k], it.unit.key))));
     saved.forEach(it => {
+      (it.absentIds || []).forEach(id => { const e = state.absent.find(x => x.id === id); if (e) e.replacedBy = Number(it.pick.nomor); });
       state.winners.push({ waktu: new Date().toISOString(), sesi: round.sesi, hadiah: it.unit.prize.name, nomor: it.pick.nomor, nik: it.pick.nik, nama: it.pick.nama, departemen: it.pick.departemen });
     });
     // Yang belum terkirim karena internet tetap di kartu supaya bisa ditekan Sah lagi.
     const savedSet = new Set(saved);
     const rest = netErr ? round.items.filter(it => !savedSet.has(it) && !failed.some(f => f.startsWith(pad(it.pick.nomor) + " "))) : [];
     state.round = rest.length ? { sesi: round.sesi, items: rest } : null;
+    saveAbsent();
     state.saving = false;
     state.justWon = new Set(units(session()).filter(u => u.winner && saved.some(it => Number(it.pick.nomor) === Number(u.winner.nomor))).map(u => u.key));
     const parts = [];
@@ -639,6 +663,103 @@
   }
 
   $("#btn-spin").onclick = () => spin();
+
+  // ---- Riwayat tidak hadir & undo ----
+  function renderAbsent(lock) {
+    const list = $("#skip-list");
+    list.textContent = "";
+    const items = state.absent.slice().reverse();
+    $("#skip-box").hidden = !items.length;
+    const sesiTitle = id => { const x = prizeCfg.sessions.find(z => String(z.id) === String(id)); return x ? x.title : ""; };
+    const byNo = new Map(state.checkins.map(c => [Number(c.nomor), c]));
+    items.forEach(e => {
+      const li = el("li", "absent-row" + (e.status === "skipped" ? "" : " is-done"));
+      const info = el("div", "p-info");
+      const nama = e.nama || (byNo.get(Number(e.nomor)) || {}).nama || "";
+      info.append(el("strong", "", `${pad(e.nomor)} · ${nama}`));
+      const where = e.hadiah ? `${e.hadiah} (${sesiTitle(e.sesi)})` : "";
+      const label = { skipped: "Tidak hadir", restored: "Ternyata hadir, jadi pemenang lagi", returned: "Dikembalikan ke undian" }[e.status];
+      info.append(el("small", "", [label, where, time(e.waktu)].filter(Boolean).join(" · ")));
+      li.append(info);
+      if (e.status === "skipped") {
+        const acts = el("div", "absent-acts");
+        if (e.hadiah) {
+          const b1 = el("button", "btn sm", "Hadir, jadikan pemenang");
+          b1.type = "button";
+          b1.disabled = state.spinning || state.saving;
+          b1.onclick = () => restoreAbsent(e);
+          acts.append(b1);
+        }
+        const b2 = el("button", "btn ghost sm", "Kembalikan ke undian");
+        b2.type = "button";
+        b2.disabled = lock;
+        b2.onclick = () => { returnToPool(e.nomor); renderDraw(); };
+        acts.append(b2);
+        li.append(acts);
+      }
+      list.append(li);
+    });
+  }
+
+  // Orang yang ditandai tidak hadir ternyata ada: kembalikan sebagai pemenang hadiah tadi.
+  async function restoreAbsent(e) {
+    if (state.spinning || state.saving || e.status !== "skipped") return;
+    const msg = $("#stage-msg");
+    const fail = text => { msg.className = "status stage-msg err"; msg.textContent = text; };
+    const c = state.checkins.find(x => Number(x.nomor) === Number(e.nomor));
+    if (!c) return fail(`Data check-in ${pad(e.nomor)} tidak ditemukan.`);
+    if (winnerNos().has(Number(e.nomor))) return fail(`${pad(e.nomor)} ${c.nama} sudah tercatat sebagai pemenang.`);
+    // 1) Masih di putaran yang belum disahkan: cukup tukar kartu.
+    if (state.round) {
+      const it = state.round.items.find(x => (x.absentIds || []).includes(e.id));
+      if (!it) return fail("Sahkan atau selesaikan dulu putaran yang sedang tampil, lalu kembalikan pemenang ini.");
+      it.pick = c;
+      it.absentIds = it.absentIds.slice(0, it.absentIds.indexOf(e.id));
+      e.status = "restored";
+      saveAbsent();
+      msg.className = "status stage-msg ok";
+      msg.textContent = `${pad(c.nomor)} ${c.nama} dikembalikan ke kartu ${it.unit.prize.name}. Tekan Sah bila sudah benar.`;
+      renderDraw();
+      return;
+    }
+    // 2) Sudah disahkan: batalkan pengganti, simpan orang ini sebagai pemenang hadiah yang sama.
+    const s = prizeCfg.sessions.find(x => String(x.id) === String(e.sesi));
+    const prize = s && s.prizes.find(p => p.name === e.hadiah);
+    if (!prize) return fail(`Hadiah "${e.hadiah}" tidak ada lagi di daftar hadiah.`);
+    const repl = e.replacedBy != null
+      ? state.winners.find(w => Number(w.nomor) === Number(e.replacedBy) && w.hadiah === e.hadiah && String(w.sesi) === String(e.sesi))
+      : null;
+    if (!repl && given(s, prize) >= prize.qty) return fail(`Hadiah ${prize.name} sudah ada pemenangnya. Pakai ✎ di kotak hadiah untuk membatalkannya dulu.`);
+    const q = repl
+      ? `Jadikan ${pad(c.nomor)} ${c.nama} pemenang ${prize.name} lagi?\n\nPemenang sekarang, ${pad(repl.nomor)} ${repl.nama}, dibatalkan dan kembali ikut undian.`
+      : `Jadikan ${pad(c.nomor)} ${c.nama} pemenang ${prize.name}?`;
+    if (!confirm(q)) return;
+    state.saving = true;
+    renderDraw();
+    msg.className = "status stage-msg";
+    msg.textContent = "Menyimpan…";
+    try {
+      if (repl) {
+        const out = await api("cancel", { nomor: repl.nomor });
+        if (!out.ok) throw new Error(out.error);
+      }
+      const out = await api("win", { nomor: c.nomor, sesi: s.id, hadiah: prize.name, jumlah: prize.qty });
+      if (!out.ok) {
+        if (repl) await api("win", { nomor: repl.nomor, sesi: s.id, hadiah: prize.name, jumlah: prize.qty }).catch(() => {});
+        throw new Error(out.error);
+      }
+      e.status = "restored";
+      if (repl) state.absent.forEach(x => { if (Number(x.replacedBy) === Number(repl.nomor) && x.hadiah === e.hadiah) x.replacedBy = Number(c.nomor); });
+      saveAbsent();
+      msg.className = "status stage-msg ok";
+      msg.textContent = `${pad(c.nomor)} ${c.nama} kembali menjadi pemenang ${prize.name}.` + (repl ? ` ${pad(repl.nomor)} ${repl.nama} kembali ikut undian.` : "");
+    } catch (err) {
+      fail("Gagal: " + err.message);
+    } finally {
+      state.saving = false;
+      await refresh();
+    }
+  }
 
   // ---- Edit pemenang (salah tekan Sah / ternyata tidak ada) ----
   let editing = null;
@@ -661,7 +782,7 @@
     try {
       const out = await api("cancel", { nomor: ed.winner.nomor });
       if (!out.ok) throw new Error(out.error);
-      if (redraw) { state.skipped.add(Number(ed.winner.nomor)); saveSkipped(); }
+      const absentId = redraw ? markAbsent(ed.winner, ed.sesi, ed.prize.name) : null;
       state.winners = state.winners.filter(w => Number(w.nomor) !== Number(ed.winner.nomor));
       editing = null;
       $("#edit-dlg").close();
@@ -669,7 +790,7 @@
       m.className = "status stage-msg ok";
       m.textContent = `${pad(ed.winner.nomor)} ${ed.winner.nama} dibatalkan dari ${ed.prize.name}.` + (redraw ? " Mengundi ulang…" : " Hadiah ini akan ikut di putaran berikutnya.");
       renderDraw();
-      if (redraw) await spin(ed.prize.name);
+      if (redraw) await spin(ed.prize.name, [absentId]);
       else refresh();
     } catch (err) {
       msg.className = "status err";
@@ -803,7 +924,7 @@
     try {
       const out = await api("reset_winners", sesi ? { konfirmasi: "HAPUS", sesi } : { konfirmasi: "HAPUS" });
       if (!out.ok) throw new Error(out.error);
-      if (!sesi) { state.skipped.clear(); saveSkipped(); }
+      if (!sesi) { state.absent.forEach(e => { if (e.status === "skipped") e.status = "returned"; }); saveAbsent(); }
       msg.className = "status ok";
       msg.textContent = `${out.dihapus} pemenang dihapus (${label}).` + (sesi ? "" : " Daftar tidak hadir juga dikosongkan.");
       await refresh();
@@ -815,8 +936,8 @@
 
   $("#btn-clear-skip").onclick = () => {
     if (!confirm(`Kembalikan ${state.skipped.size} peserta yang dilewati ke daftar undian?`)) return;
-    state.skipped.clear();
-    saveSkipped();
+    state.absent.forEach(e => { if (e.status === "skipped") e.status = "returned"; });
+    saveAbsent();
     renderSetting();
   };
 

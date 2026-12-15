@@ -117,6 +117,11 @@
 .slot.winner{animation:win .9s ease-out}
 .slot.ghost{pointer-events:none;box-shadow:0 0 40px rgba(255,214,90,.6);background:#2a1450}
 .slot-redo{margin-top:6px}
+.slot-undo{min-height:32px;font-size:.85rem;color:#7ef0c0}
+.slots.single{grid-template-columns:minmax(0,680px);justify-content:center}
+.slots.single .slot{min-height:clamp(180px,30vh,320px)}
+.slots.single .slot-no{font-size:clamp(3rem,9vh,6rem)}
+.slots.single .slot-name{font-size:clamp(1.4rem,4.6vh,2.8rem)}
 @keyframes win{0%{transform:scale(.94)}50%{transform:scale(1.04);box-shadow:0 0 50px rgba(255,214,90,.5)}100%{transform:scale(1);box-shadow:0 0 24px rgba(255,214,90,.25)}}
 .stage-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px;flex:none;padding-right:130px}
 .stage-actions .btn.big{min-height:52px;padding:10px 34px}
@@ -139,6 +144,11 @@
 .ed-actions{display:grid;gap:8px}
 .draw-info{margin-top:12px}
 .draw-info .pool{margin:0;font-weight:700}
+.absent-list{list-style:none;margin:0;padding:0;display:grid;gap:6px;max-width:900px}
+.absent-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:10px 12px;border-radius:10px;background:rgba(27,11,64,.85);border:1px solid rgba(255,214,90,.35)}
+.absent-row.is-done{opacity:.6;border-color:var(--line)}
+.absent-row .p-info{flex:1 1 220px}
+.absent-acts{display:flex;flex-wrap:wrap;gap:6px}
 
 /* ---- Pengaturan ---- */
 #tab-setting{display:grid;gap:14px;max-width:760px}

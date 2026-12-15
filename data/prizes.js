@@ -46,6 +46,7 @@ window.PRIZE_CONFIG = {
       id: "2",
       title: "Sesi 2",
       subtitle: "Hadiah utama",
+      perRound: 1, // emas diundi satu per satu (sesi lain 3 sekaligus)
       prizes: [
         { name: "Logam mulia (contoh)", qty: 3, image: "" }
       ]

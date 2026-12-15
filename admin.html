@@ -12,7 +12,7 @@
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
   <link rel="stylesheet" href="css/style.css">
-  <link rel="stylesheet" href="css/event.css?v=5">
+  <link rel="stylesheet" href="css/event.css?v=6">
 </head>
 <body class="page-admin">
   <!-- Masuk -->
@@ -117,11 +117,11 @@
       </div>
       <div class="draw-info">
         <p class="pool" id="pool"></p>
-        <p class="v-hint">Putar mengundi 3 hadiah berikutnya sekaligus (urutan sesuai daftar hadiah). Kalau pemenang tidak ada di tempat, tekan <b>Tidak hadir</b> di kartunya: hanya kartu itu yang diundi ulang. Setelah semua hadir, tekan <b>Sah</b>. Salah tekan Sah? Arahkan kursor ke kotak hadiahnya lalu tekan <b>✎</b>.</p>
+        <p class="v-hint">Putar mengundi 3 hadiah berikutnya sekaligus (hadiah utama satu per satu), urutan sesuai daftar hadiah. Kalau pemenang tidak ada di tempat, tekan <b>Tidak hadir</b> di kartunya: hanya kartu itu yang diundi ulang. Setelah semua hadir, tekan <b>Sah</b>. Salah tekan Sah? Arahkan kursor ke kotak hadiahnya lalu tekan <b>✎</b>.</p>
         <div id="skip-box" hidden>
-          <h3>Dilewati (tidak di tempat)</h3>
-          <p class="v-hint">Tidak ikut diundi lagi sampai dikembalikan.</p>
-          <div id="skip-list" class="chips"></div>
+          <h3>Riwayat tidak hadir</h3>
+          <p class="v-hint">Orang yang ditandai tidak hadir tidak ikut diundi lagi. Ternyata ada? Tekan <b>Hadir, jadikan pemenang</b> untuk mengembalikannya ke hadiah tadi (pengganti dibatalkan), atau <b>Kembalikan ke undian</b>.</p>
+          <ol id="skip-list" class="absent-list"></ol>
         </div>
       </div>
     </section>
@@ -170,8 +170,8 @@
   </div>
 
   <script src="data/config.js"></script>
-  <script src="data/prizes.js?v=5"></script>
+  <script src="data/prizes.js?v=6"></script>
   <script src="js/supa.js?v=4"></script>
-  <script src="js/admin.js?v=7"></script>
+  <script src="js/admin.js?v=8"></script>
 </body>
 </html>
