@@ -188,9 +188,12 @@
         b.onclick = () => verify(c, WAITING, b);
         row.append(el("span", "tag ok", "✓"), b);
       } else {
+        const del = el("button", "btn ghost sm", "Hapus");
+        del.title = "Hapus check-in yang salah isi (HP peserta bisa dipakai check-in ulang)";
+        del.onclick = () => removeCheckin(c, del);
         const b = el("button", "btn sm", "Verifikasi");
         b.onclick = () => verify(c, VERIFIED, b);
-        row.append(b);
+        row.append(del, b);
       }
       box.append(row);
     });
@@ -203,6 +206,23 @@
       const out = await api("verify", { nomor: c.nomor, status });
       if (!out.ok) throw new Error(out.error);
       c.status = status;
+      renderStats();
+      renderVerif();
+    } catch (err) {
+      btn.disabled = false;
+      alert("Gagal: " + err.message);
+    }
+  }
+
+  async function removeCheckin(c, btn) {
+    if (!confirm(`Hapus check-in ${pad(c.nomor)} ${c.nama} (NIK ${c.nik})? Nomor ini hilang dan HP peserta bisa dipakai check-in ulang.`)) return;
+    btn.disabled = true;
+    try {
+      const out = await api("delete", { nomor: c.nomor });
+      if (!out.ok) throw new Error(out.error);
+      state.checkins = state.checkins.filter(x => x.nomor !== c.nomor);
+      state.skipped.delete(Number(c.nomor));
+      saveSkipped();
       renderStats();
       renderVerif();
     } catch (err) {

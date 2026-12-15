@@ -13,7 +13,7 @@
   <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="stylesheet" href="css/style.css">
-  <link rel="stylesheet" href="css/event.css">
+  <link rel="stylesheet" href="css/event.css?v=3">
 </head>
 <body class="page-checkin">
   <main class="ci-wrap">
@@ -24,7 +24,7 @@
     </header>
 
     <form id="ci-form" class="card" novalidate>
-      <p class="ci-lead">Isi sekali saja. Setelah itu tunjukkan layar ini ke tim pendaftaran.</p>
+      <p class="ci-lead">Isi sekali saja, untuk dirimu sendiri. <b>Satu HP hanya untuk satu orang.</b> Setelah itu tunjukkan layar ini ke tim pendaftaran.</p>
       <div class="field">
         <label for="ci-nama">Nama lengkap</label>
         <input id="ci-nama" name="nama" required maxlength="80" enterkeyhint="next" role="combobox" aria-autocomplete="list" aria-controls="ci-sugg">
@@ -51,14 +51,14 @@
       <p class="ticket-warn" id="t-warn" hidden></p>
       <div class="ticket-actions">
         <button class="btn ghost" type="button" id="t-refresh">Cek status</button>
-        <button class="linkish" type="button" id="t-other">Bukan kamu? Check-in nama lain</button>
+        <button class="linkish" type="button" id="t-other">Data salah? Isi ulang</button>
       </div>
       <p class="status" id="t-status-msg" role="status"></p>
     </section>
   </main>
 
   <script src="data/config.js"></script>
-  <script src="js/supa.js"></script>
-  <script src="js/checkin.js"></script>
+  <script src="js/supa.js?v=3"></script>
+  <script src="js/checkin.js?v=3"></script>
 </body>
 </html>

@@ -6,6 +6,7 @@
   const G = window.Gathering;
   const $ = s => document.querySelector(s);
   const KEY = "sjwtss-checkin-2026";
+  const DEVICE_KEY = "sjwtss-device-2026";
   const VERIFIED = "Terverifikasi";
 
   document.querySelectorAll("[data-bind]").forEach(el => { el.textContent = cfg[el.dataset.bind] || ""; });
@@ -18,6 +19,18 @@
   function load() {
     try { return JSON.parse(localStorage.getItem(KEY) || "null"); } catch (e) { return null; }
   }
+  // Penanda acak untuk HP/browser ini. Server menolak check-in kedua dari HP yang sama (satu HP satu orang).
+  function deviceId() {
+    let id = "";
+    try { id = localStorage.getItem(DEVICE_KEY) || ""; } catch (e) { /* abaikan */ }
+    if (!id) {
+      id = (crypto.randomUUID ? crypto.randomUUID() : Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, "0")).join(""));
+      try { localStorage.setItem(DEVICE_KEY, id); } catch (e) { /* mode privat: berlaku selama halaman terbuka */ }
+    }
+    return id;
+  }
+  const DEVICE = deviceId();
+
   function save(t) {
     try { localStorage.setItem(KEY, JSON.stringify(t)); } catch (e) { /* mode privat: tiket tetap tampil di layar */ }
   }
@@ -43,7 +56,8 @@
 
   async function send(data) {
     const out = await G.rpc("gathering_checkin", {
-      p_nik: data.nik, p_nama: data.nama, p_departemen: data.departemen, p_member_id: data.member_id || null
+      p_nik: data.nik, p_nama: data.nama, p_departemen: data.departemen, p_member_id: data.member_id || null,
+      p_device_id: DEVICE
     });
     if (!out || !out.ok) throw new Error((out && out.error) || "Server menolak.");
     return out;
@@ -128,7 +142,7 @@
   };
 
   $("#t-other").onclick = () => {
-    if (!confirm("Hapus tiket di HP ini dan check-in dengan nama lain? Nomor undian yang sudah terdaftar tetap tersimpan di panitia.")) return;
+    if (!confirm("Satu HP hanya bisa dipakai check-in untuk satu orang. Isi ulang hanya bisa setelah tim pendaftaran menghapus check-in lamamu. Lanjutkan?")) return;
     try { localStorage.removeItem(KEY); } catch (e) { /* abaikan */ }
     form.reset();
     member = null;

@@ -43,10 +43,17 @@ create table if not exists gathering.settings (
 );
 insert into gathering.settings (key, value) values ('checkin_open', 'false') on conflict (key) do nothing;
 
+-- Penanda acak per browser HP (bukan data pribadi). Satu HP hanya untuk satu check-in dari halaman QR.
+alter table gathering.checkins add column if not exists device_id text;
+create unique index if not exists checkins_device_id on gathering.checkins (device_id);
+
 alter table gathering.checkins enable row level security;
 alter table gathering.winners enable row level security;
 alter table gathering.settings enable row level security;
 revoke all on all tables in schema gathering from public, anon, authenticated;
+
+drop function if exists public.gathering_checkin(text, text, text, uuid);
+drop function if exists gathering.do_checkin(text, text, text, uuid, boolean);
 
 -- ---------- Fungsi internal (tidak bisa dipanggil dari browser) ----------
 
@@ -82,14 +89,17 @@ $$;
 -- Satu NIK = satu nomor undian. Check-in ulang dengan NIK yang sama mengembalikan nomor yang sama
 -- dan tidak mengubah nama yang tersimpan. Bila nama dipilih dari daftar karyawan, nama dan departemen
 -- diambil dari public.members, dan satu nama karyawan hanya bisa dipakai oleh satu NIK.
-create or replace function gathering.do_checkin(p_nik text, p_nama text, p_departemen text, p_member_id uuid, p_by_admin boolean)
+-- Check-in dari halaman QR membawa p_device (penanda browser HP): satu HP hanya bisa membuat satu check-in.
+create or replace function gathering.do_checkin(p_nik text, p_nama text, p_departemen text, p_member_id uuid, p_by_admin boolean, p_device text default null)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
   v_nik text := gathering.norm_nik(p_nik);
   v_nama text := gathering.norm_text(p_nama);
   v_dept text := gathering.norm_text(p_departemen);
   v_member_id uuid := null;
+  v_device text := nullif(left(btrim(coalesce(p_device, '')), 64), '');
   v_row gathering.checkins;
+  v_other integer;
   v_nomor integer;
 begin
   if p_member_id is not null then
@@ -120,14 +130,27 @@ begin
       'namaCocok', lower(v_row.nama) = lower(v_nama));
   end if;
 
+  if v_device is not null then
+    select c.nomor into v_other from gathering.checkins c where c.device_id = v_device;
+    if v_other is not null then
+      return jsonb_build_object('ok', false, 'code', 'device_used', 'nomor', v_other,
+        'error', format('HP ini sudah dipakai check-in (nomor %s). Satu HP untuk satu orang. Kalau datanya salah, minta tim pendaftaran menghapus check-in itu dulu.', lpad(v_other::text, 3, '0')));
+    end if;
+  end if;
+
   if v_member_id is not null and exists (select 1 from gathering.checkins c where c.member_id = v_member_id) then
     return jsonb_build_object('ok', false, 'code', 'member_used',
       'error', 'Nama ini sudah check-in dengan NIK lain. Hubungi tim pendaftaran.');
   end if;
 
-  select coalesce(max(c.nomor), 0) + 1 into v_nomor from gathering.checkins c;
-  insert into gathering.checkins (nomor, nik, nama, departemen, member_id, status, waktu_verifikasi)
-  values (v_nomor, v_nik, v_nama, v_dept, v_member_id,
+  -- Nomor tidak pernah dipakai ulang (juga setelah check-in dihapus), kecuali setelah reset data uji coba.
+  select greatest(coalesce(max(c.nomor), 0),
+                  coalesce((select s.value::integer from gathering.settings s where s.key = 'last_nomor'), 0)) + 1
+    into v_nomor from gathering.checkins c;
+  insert into gathering.settings (key, value) values ('last_nomor', v_nomor::text)
+    on conflict (key) do update set value = excluded.value;
+  insert into gathering.checkins (nomor, nik, nama, departemen, member_id, device_id, status, waktu_verifikasi)
+  values (v_nomor, v_nik, v_nama, v_dept, v_member_id, v_device,
           case when p_by_admin then 'Terverifikasi' else 'Menunggu' end,
           case when p_by_admin then now() end)
   returning * into v_row;
@@ -154,13 +177,16 @@ returns jsonb language sql stable security definer set search_path = '' as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', h.id, 'nama', h.name, 'departemen', h.dept)), '[]'::jsonb) from hits h
 $$;
 
-create or replace function public.gathering_checkin(p_nik text, p_nama text, p_departemen text default '', p_member_id uuid default null)
+create or replace function public.gathering_checkin(p_nik text, p_nama text, p_departemen text default '', p_member_id uuid default null, p_device_id text default null)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 begin
   if coalesce((select s.value from gathering.settings s where s.key = 'checkin_open'), 'false') <> 'true' then
     return jsonb_build_object('ok', false, 'code', 'closed', 'error', 'Check-in belum dibuka. Tanyakan ke tim pendaftaran.');
   end if;
-  return gathering.do_checkin(p_nik, p_nama, p_departemen, p_member_id, false);
+  if length(btrim(coalesce(p_device_id, ''))) < 8 then
+    return jsonb_build_object('ok', false, 'code', 'old_page', 'error', 'Halaman perlu dimuat ulang. Tutup lalu buka lagi halaman check-in.');
+  end if;
+  return gathering.do_checkin(p_nik, p_nama, p_departemen, p_member_id, false, p_device_id);
 end $$;
 
 create or replace function public.gathering_admin(p_pin text, p_action text, p_args jsonb default '{}'::jsonb)
@@ -248,6 +274,17 @@ begin
     end if;
     return jsonb_build_object('ok', true, 'nomor', v_nomor);
 
+  elsif p_action = 'delete' then
+    v_nomor := (a->>'nomor')::integer;
+    if exists (select 1 from gathering.winners w where w.nomor = v_nomor) then
+      return jsonb_build_object('ok', false, 'error', 'Nomor ini sudah menang. Batalkan kemenangannya dulu di tab Rekap.');
+    end if;
+    delete from gathering.checkins c where c.nomor = v_nomor returning c.nomor into v_n;
+    if v_n is null then
+      return jsonb_build_object('ok', false, 'error', format('Nomor %s tidak ditemukan.', v_nomor));
+    end if;
+    return jsonb_build_object('ok', true, 'nomor', v_nomor);
+
   elsif p_action = 'set_open' then
     update gathering.settings s set value = case when (a->>'open')::boolean then 'true' else 'false' end
       where s.key = 'checkin_open';
@@ -260,6 +297,7 @@ begin
     select count(*) into v_n from gathering.checkins;
     delete from gathering.winners where true;
     delete from gathering.checkins where true;
+    delete from gathering.settings s where s.key = 'last_nomor';
     return jsonb_build_object('ok', true, 'dihapus', v_n);
 
   end if;
@@ -269,8 +307,8 @@ end $$;
 -- ---------- Hak akses ----------
 revoke all on all functions in schema gathering from public, anon, authenticated;
 revoke all on function public.gathering_member_search(text) from public;
-revoke all on function public.gathering_checkin(text, text, text, uuid) from public;
+revoke all on function public.gathering_checkin(text, text, text, uuid, text) from public;
 revoke all on function public.gathering_admin(text, text, jsonb) from public;
 grant execute on function public.gathering_member_search(text) to anon, authenticated;
-grant execute on function public.gathering_checkin(text, text, text, uuid) to anon, authenticated;
+grant execute on function public.gathering_checkin(text, text, text, uuid, text) to anon, authenticated;
 grant execute on function public.gathering_admin(text, text, jsonb) to anon, authenticated;
