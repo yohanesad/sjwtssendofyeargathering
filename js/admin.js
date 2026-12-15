@@ -354,7 +354,9 @@
     tabs.textContent = "";
     prizeCfg.sessions.forEach(x => {
       const left = x.prizes.reduce((n, p) => n + Math.max(0, p.qty - given(x, p)), 0);
-      const b = el("button", "tab" + (x.id === s.id ? " active" : ""), `${x.title} · ${x.subtitle} (${left})`);
+      // tabLabel (opsional di data/prizes.js) menggantikan teks tombol sesi, misalnya "???" untuk kejutan.
+      const b = el("button", "tab" + (x.id === s.id ? " active" : ""), x.tabLabel || `${x.title} · ${x.subtitle} (${left})`);
+      if (x.tabLabel) b.setAttribute("aria-label", `${x.title} · ${x.subtitle}`);
       b.disabled = lock;
       b.onclick = () => { state.sessionId = x.id; $("#stage-msg").textContent = ""; renderDraw(); };
       tabs.append(b);

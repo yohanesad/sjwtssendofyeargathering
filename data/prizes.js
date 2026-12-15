@@ -54,6 +54,7 @@ window.PRIZE_CONFIG = {
       id: "3",
       title: "Sesi 3",
       subtitle: "Hadiah dari expat",
+      tabLabel: "???", // tombol sesi di layar undian hanya menampilkan "???" (kejutan); isi panggung tetap terlihat
       prizes: [
         { name: "Hadiah expat A (contoh)", qty: 1, image: "" },
         { name: "Hadiah expat B (contoh)", qty: 1, image: "" },
