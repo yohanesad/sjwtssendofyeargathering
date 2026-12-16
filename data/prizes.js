@@ -1,4 +1,4 @@
-// Daftar hadiah doorprize per sesi. Sesi 1 sudah memakai daftar hadiah asli (30 unit).
+// Daftar hadiah doorprize per sesi. Sesi 1 (30 hadiah asli) dibagi dua sub-sesi, 1A dan 1B (15 + 15), satu per leader.
 // Sesi 2 dan Sesi 3 MASIH CONTOH: ganti nama, jumlah, dan gambarnya, lalu ubah dummy menjadi false.
 // Urutan di sini = urutan kotak di layar undian dan urutan hadiah yang diundi (3 sekaligus).
 //
@@ -11,8 +11,8 @@ window.PRIZE_CONFIG = {
   dummy: true,
   sessions: [
     {
-      id: "1",
-      title: "Sesi 1",
+      id: "1a",
+      title: "Sesi 1A",
       subtitle: "Doorprize",
       prizes: [
         { name: "Pel Spray Mop", qty: 2, image: "assets/prizes/spray-mop.svg" },
@@ -26,7 +26,14 @@ window.PRIZE_CONFIG = {
         { name: "Pan", qty: 1, image: "assets/prizes/pan.svg" },
         { name: "Setrika Philips Seri 500", qty: 1, image: "assets/prizes/setrika.svg" },
         { name: "Panci", qty: 1, image: "assets/prizes/panci.svg" },
-        { name: "Set Perkakas", qty: 2, image: "assets/prizes/perkakas.svg" },
+        { name: "Set Perkakas", qty: 2, image: "assets/prizes/perkakas.svg" }
+      ]
+    },
+    {
+      id: "1b",
+      title: "Sesi 1B",
+      subtitle: "Doorprize",
+      prizes: [
         { name: "Blender", qty: 1, image: "assets/prizes/blender.svg" },
         { name: "Panggangan Roti", qty: 1, image: "assets/prizes/toaster.svg" },
         { name: "Lemari Napoly 3 Tingkat", qty: 1, image: "assets/prizes/lemari-3-tingkat.svg" },

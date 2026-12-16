@@ -26,4 +26,4 @@ Data check-in dan pemenang disimpan di Supabase (proyek `sjwtssunitedgames`, sch
   - *Pengaturan*: hapus pemenang per sesi atau semua (data peserta tetap), kembalikan daftar "tidak hadir", dan "Hapus data uji coba" (mengosongkan semua check-in dan pemenang).
   - *Rekap*: pemenang per sesi (bisa dibatalkan) dan daftar penerima voucher (terverifikasi yang belum menang), bisa disalin atau diunduh CSV.
 - **PIN admin** — tidak disimpan di repo. Atur di Supabase Dashboard → proyek `sjwtssunitedgames` → SQL Editor: `select gathering.set_admin_pin('PIN-PILIHANMU');` (minimal 8 karakter). Jalankan lagi untuk mengganti PIN.
-- **Hadiah** — `data/prizes.js` (nama, jumlah, gambar di `assets/prizes/`). Sesi 1 berisi 30 hadiah asli dengan ikon neon (`assets/prizes/*.svg`, ganti dengan foto asli bila ada). Sesi 2 dan 3 masih data contoh.
+- **Hadiah** — `data/prizes.js` (nama, jumlah, gambar di `assets/prizes/`). Sesi 1 dibagi dua sub-sesi (1A dan 1B, masing-masing 15 hadiah, satu per leader pemberi hadiah) dengan ikon neon (`assets/prizes/*.svg`, ganti dengan foto asli bila ada). Sesi 2 dan 3 masih data contoh.

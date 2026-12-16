@@ -459,7 +459,9 @@
         redo.type = "button";
         redo.disabled = state.saving;
         redo.onclick = () => redrawOne(i);
-        card.append(redo);
+        const btns = el("div", "slot-btns");
+        btns.append(redo);
+        card.append(btns);
         const lastId = (it.absentIds || []).slice(-1)[0];
         const last = lastId && state.absent.find(e => e.id === lastId);
         if (last) {
@@ -467,7 +469,7 @@
           undo.type = "button";
           undo.disabled = state.saving;
           undo.onclick = () => restoreAbsent(last);
-          card.append(undo);
+          btns.append(undo);
         }
       }
       box.append(card);
@@ -486,7 +488,7 @@
       const r = Math.ceil(n / c);
       const w = (W - gap * (c - 1)) / c;
       const h = (H - gap * (r - 1)) / r;
-      const size = narrow ? (w >= 96 ? w : 0) : Math.min(w, h / 1.32);
+      const size = narrow ? (w >= 96 ? w : 0) : Math.min(w, h / 1.25);
       if (narrow ? c > best.c && size : size > best.w) best = { c, w: size };
     }
     if (narrow && !best.w) best = { c: 1, w: W };
