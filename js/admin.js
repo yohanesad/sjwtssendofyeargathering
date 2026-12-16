@@ -510,11 +510,12 @@
   }
 
   const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const reduceMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  // Animasi undian sengaja selalu jalan (tidak mengikuti setelan "kurangi animasi" di Windows/macOS):
+  // ini pertunjukan di layar panggung, dan laptop venue sering mematikan animasi sistem.
 
   // Animasi beberapa kartu sekaligus; kartu ke-k berhenti sedikit lebih lambat dari kartu sebelumnya.
   async function rollSlots(indices, candidates, picks) {
-    if (reduceMotion() || candidates.length <= 1) {
+    if (candidates.length <= 1) {
       indices.forEach((i, k) => showInSlot(i, picks[k], "picked winner"));
       return;
     }
@@ -600,7 +601,7 @@
   // Kartu terbang dari bawah ke kotak hadiahnya.
   async function flyToTile(card, key) {
     const tile = $$("#board .tile").find(t => t.dataset.key === key);
-    if (!card || !tile || reduceMotion() || !card.animate) return;
+    if (!card || !tile || !card.animate) return;
     const a = card.getBoundingClientRect(), b = tile.getBoundingClientRect();
     const ghost = card.cloneNode(true);
     ghost.classList.add("ghost");
