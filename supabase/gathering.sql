@@ -47,6 +47,10 @@ insert into gathering.settings (key, value) values ('checkin_open', 'false') on 
 alter table gathering.checkins add column if not exists device_id text;
 create unique index if not exists checkins_device_id on gathering.checkins (device_id);
 
+-- Waktu peserta mengambil voucher (hadiah hiburan). Terisi = sudah ambil; tidak bisa diambil dua kali
+-- dan tidak ikut diundi lagi.
+alter table gathering.checkins add column if not exists voucher_diambil timestamptz;
+
 -- Foto hadiah yang diunggah dari halaman admin (Pengaturan > Daftar hadiah), disimpan sebagai data URL.
 -- Daftar hadiah sendiri disimpan sebagai JSON di gathering.settings (key 'prize_config').
 create table if not exists gathering.prize_images (
@@ -92,7 +96,8 @@ create or replace function gathering.checkin_row(c gathering.checkins)
 returns jsonb language sql stable set search_path = '' as $$
   select jsonb_build_object(
     'nomor', c.nomor, 'waktu', c.waktu, 'nik', c.nik, 'nama', c.nama, 'departemen', c.departemen,
-    'status', c.status, 'waktu_verifikasi', c.waktu_verifikasi, 'terdaftar', c.member_id is not null)
+    'status', c.status, 'waktu_verifikasi', c.waktu_verifikasi, 'terdaftar', c.member_id is not null,
+    'voucher', c.voucher_diambil)
 $$;
 
 -- Satu NIK = satu nomor undian. Check-in ulang dengan NIK yang sama mengembalikan nomor yang sama
@@ -298,6 +303,9 @@ begin
       if exists (select 1 from gathering.winners w where w.nomor = v_nomor) then
         return jsonb_build_object('ok', false, 'error', 'Nomor ini sudah menang. Batalkan kemenangannya dulu di tab Rekap.');
       end if;
+      if exists (select 1 from gathering.checkins c where c.nomor = v_nomor and c.voucher_diambil is not null) then
+        return jsonb_build_object('ok', false, 'error', 'Nomor ini sudah mengambil voucher. Batalkan dulu di tab Rekap.');
+      end if;
       update gathering.checkins c set status = 'Menunggu', waktu_verifikasi = null where c.nomor = v_nomor returning * into v_row;
     else
       update gathering.checkins c set status = 'Terverifikasi', waktu_verifikasi = now() where c.nomor = v_nomor returning * into v_row;
@@ -329,6 +337,9 @@ begin
     if exists (select 1 from gathering.winners w where w.nomor = v_nomor) then
       return jsonb_build_object('ok', false, 'code', 'already', 'error', format('Nomor %s sudah mendapat hadiah.', v_nomor));
     end if;
+    if v_row.voucher_diambil is not null then
+      return jsonb_build_object('ok', false, 'code', 'voucher', 'error', format('Nomor %s sudah mengambil voucher.', v_nomor));
+    end if;
     select count(*) into v_n from gathering.winners w where w.sesi = v_sesi and w.hadiah = v_hadiah;
     if v_n >= v_jumlah then
       return jsonb_build_object('ok', false, 'code', 'soldout', 'error', format('Hadiah "%s" sudah habis diundi.', v_hadiah));
@@ -336,6 +347,32 @@ begin
     insert into gathering.winners (nomor, sesi, hadiah) values (v_nomor, v_sesi, v_hadiah);
     return jsonb_build_object('ok', true, 'winner',
       jsonb_build_object('sesi', v_sesi, 'hadiah', v_hadiah, 'nomor', v_nomor, 'nama', v_row.nama));
+
+  -- Tandai voucher sudah/belum diambil. p_args.ambil = false membatalkan (salah klik).
+  elsif p_action = 'voucher' then
+    v_nomor := (a->>'nomor')::integer;
+    perform pg_advisory_xact_lock(hashtext('gathering.win'));
+    select * into v_row from gathering.checkins c where c.nomor = v_nomor;
+    if not found then
+      return jsonb_build_object('ok', false, 'error', format('Nomor %s tidak ditemukan.', v_nomor));
+    end if;
+    if coalesce((a->>'ambil')::boolean, true) then
+      if v_row.voucher_diambil is not null then
+        return jsonb_build_object('ok', false, 'code', 'already', 'voucher', v_row.voucher_diambil,
+          'error', format('Voucher %s %s SUDAH DIAMBIL pukul %s.', lpad(v_nomor::text, 3, '0'), v_row.nama,
+                          to_char(v_row.voucher_diambil at time zone 'Asia/Jakarta', 'HH24.MI')));
+      end if;
+      if v_row.status <> 'Terverifikasi' then
+        return jsonb_build_object('ok', false, 'error', format('Nomor %s belum terverifikasi.', v_nomor));
+      end if;
+      if exists (select 1 from gathering.winners w where w.nomor = v_nomor) then
+        return jsonb_build_object('ok', false, 'error', format('Nomor %s pemenang doorprize, bukan penerima voucher.', v_nomor));
+      end if;
+      update gathering.checkins c set voucher_diambil = now() where c.nomor = v_nomor returning * into v_row;
+    else
+      update gathering.checkins c set voucher_diambil = null where c.nomor = v_nomor returning * into v_row;
+    end if;
+    return jsonb_build_object('ok', true, 'nomor', v_row.nomor, 'voucher', v_row.voucher_diambil);
 
   elsif p_action = 'cancel' then
     delete from gathering.winners w where w.nomor = (a->>'nomor')::integer returning w.nomor into v_nomor;

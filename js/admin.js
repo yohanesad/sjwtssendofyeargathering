@@ -204,7 +204,8 @@
   const given = (s, p) => state.winners.filter(w => String(w.sesi) === String(s.id) && w.hadiah === p.name).length;
   function pool() {
     const won = winnerNos();
-    return state.checkins.filter(c => c.status === VERIFIED && !won.has(Number(c.nomor)) && !state.skipped.has(Number(c.nomor)));
+    // Yang sudah mengambil voucher tidak ikut diundi (supaya tidak dapat dua hadiah).
+    return state.checkins.filter(c => c.status === VERIFIED && !c.voucher && !won.has(Number(c.nomor)) && !state.skipped.has(Number(c.nomor)));
   }
 
   function renderAll() {
@@ -256,6 +257,8 @@
       row.append(info);
       if (won.has(Number(c.nomor))) {
         row.append(el("span", "tag win", "Pemenang"));
+      } else if (c.voucher) {
+        row.append(el("span", "tag ok", "Voucher diambil"));
       } else if (c.status === VERIFIED) {
         const b = el("button", "btn ghost sm", "Batalkan");
         b.onclick = () => verify(c, WAITING, b);
@@ -913,18 +916,89 @@
       card.append(ol);
       box.append(card);
     });
-    const cons = consolation();
-    $("#cons-name").textContent = (prizeCfg.consolation || "voucher").toLowerCase();
-    $("#cons-count").textContent = cons.length;
-    const cl = $("#cons-list");
-    cl.textContent = "";
-    cons.forEach(c => {
-      const li = el("li");
-      li.append(el("b", "", pad(c.nomor)), document.createTextNode(` ${c.nama} · ${c.departemen || "-"}`));
-      cl.append(li);
-    });
-    if (!cons.length) cl.append(el("li", "empty", "Belum ada."));
+    renderVoucher();
   }
+
+  // ---- Voucher: tandai sudah diambil ----
+  const consState = { filter: "belum", query: "", busy: new Set() };
+  function renderVoucher() {
+    const cons = consolation();
+    const name = (prizeCfg.consolation || "voucher").toLowerCase();
+    $("#cons-name").textContent = name;
+    const taken = cons.filter(c => c.voucher).length;
+    $("#cons-count").textContent = `${taken}/${cons.length} sudah ambil`;
+    $("#cons-n-belum").textContent = cons.length - taken;
+    $("#cons-n-sudah").textContent = taken;
+    const q = consState.query.toLowerCase().trim();
+    // Saat mencari, semua status ikut ditampilkan (supaya yang sudah ambil langsung terlihat).
+    const list = cons
+      .filter(c => q || (consState.filter === "belum" ? !c.voucher : consState.filter === "sudah" ? !!c.voucher : true))
+      .filter(c => !q || [pad(c.nomor), String(c.nomor), c.nama, c.nik, c.departemen].some(v => String(v).toLowerCase().includes(q)))
+      .sort((a, b) => consState.filter === "sudah" ? String(b.voucher).localeCompare(String(a.voucher)) : a.nomor - b.nomor);
+    const box = $("#cons-list");
+    box.textContent = "";
+    if (!list.length) {
+      box.append(el("p", "empty", q ? "Tidak ada yang cocok. Pemenang doorprize dan peserta yang belum terverifikasi tidak ada di daftar ini."
+        : consState.filter === "belum" ? "Semua penerima sudah mengambil." : consState.filter === "sudah" ? "Belum ada yang mengambil." : "Belum ada."));
+      return;
+    }
+    list.slice(0, 300).forEach(c => {
+      const row = el("div", "cons-row" + (c.voucher ? " taken" : ""));
+      row.append(el("b", "p-no", pad(c.nomor)));
+      const info = el("div", "p-info");
+      info.append(el("strong", "", c.nama), el("small", "", `NIK ${c.nik} · ${c.departemen || "-"}`));
+      row.append(info);
+      const busy = consState.busy.has(Number(c.nomor));
+      if (c.voucher) {
+        row.append(el("span", "taken-at", "✓ Diambil " + time(c.voucher)));
+        const b = el("button", "btn ghost sm", "Batalkan");
+        b.type = "button";
+        b.disabled = busy;
+        b.title = "Salah klik: kembalikan ke belum ambil";
+        b.onclick = () => takeVoucher(c, false);
+        row.append(b);
+      } else {
+        const b = el("button", "btn sm", busy ? "Menyimpan…" : "Sudah ambil");
+        b.type = "button";
+        b.disabled = busy;
+        b.onclick = () => takeVoucher(c, true);
+        row.append(b);
+      }
+      box.append(row);
+    });
+    if (list.length > 300) box.append(el("p", "empty", `Menampilkan 300 dari ${list.length}. Persempit dengan pencarian.`));
+  }
+
+  async function takeVoucher(c, ambil) {
+    const msg = $("#cons-take-msg");
+    const no = Number(c.nomor);
+    if (consState.busy.has(no)) return;
+    if (!ambil && !confirm(`Batalkan status "sudah ambil" ${pad(c.nomor)} ${c.nama}? Pastikan vouchernya memang belum diserahkan.`)) return;
+    consState.busy.add(no);
+    renderVoucher();
+    try {
+      const out = await api("voucher", { nomor: c.nomor, ambil });
+      if (out.voucher !== undefined) c.voucher = out.voucher; // juga saat ditolak karena sudah diambil di perangkat lain
+      if (!out.ok) throw new Error(out.error);
+      msg.className = "status ok";
+      msg.textContent = ambil ? `${pad(c.nomor)} ${c.nama}: voucher diserahkan (${time(c.voucher)}).` : `${pad(c.nomor)} ${c.nama} kembali ke "belum ambil".`;
+      if (ambil && consState.query) { consState.query = ""; $("#cons-search").value = ""; $("#cons-search").focus(); }
+    } catch (err) {
+      msg.className = "status err";
+      msg.textContent = "Gagal: " + err.message;
+    } finally {
+      consState.busy.delete(no);
+      renderStats();
+      renderVoucher();
+    }
+  }
+
+  $("#cons-search").addEventListener("input", e => { consState.query = e.target.value; renderVoucher(); });
+  $$(".cons-filter .tab").forEach(b => b.onclick = () => {
+    consState.filter = b.dataset.filter;
+    $$(".cons-filter .tab").forEach(x => x.classList.toggle("active", x === b));
+    renderVoucher();
+  });
 
   function consolation() {
     const won = winnerNos();
@@ -959,11 +1033,11 @@
       .concat(state.winners.map(w => [title(w.sesi), w.hadiah, pad(w.nomor), w.nama, w.nik, w.departemen, w.waktu])));
   };
   $("#btn-csv-cons").onclick = () => {
-    download("penerima-voucher.csv", [["Nomor", "Nama", "NIK", "Departemen"]]
-      .concat(consolation().map(c => [pad(c.nomor), c.nama, c.nik, c.departemen])));
+    download("penerima-voucher.csv", [["Nomor", "Nama", "NIK", "Departemen", "Diambil"]]
+      .concat(consolation().map(c => [pad(c.nomor), c.nama, c.nik, c.departemen, c.voucher ? new Date(c.voucher).toLocaleString("id-ID") : ""])));
   };
   $("#btn-copy-cons").onclick = async () => {
-    const text = ["Nomor\tNama\tNIK\tDepartemen"].concat(consolation().map(c => [pad(c.nomor), c.nama, c.nik, c.departemen].join("\t"))).join("\n");
+    const text = ["Nomor\tNama\tNIK\tDepartemen\tDiambil"].concat(consolation().map(c => [pad(c.nomor), c.nama, c.nik, c.departemen, c.voucher ? time(c.voucher) : ""].join("\t"))).join("\n");
     const m = $("#cons-msg");
     try { await navigator.clipboard.writeText(text); m.textContent = "Tersalin. Tempel di Sheet atau chat."; }
     catch (e) { m.textContent = "Browser menolak menyalin; pakai Unduh CSV."; }

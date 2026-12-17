@@ -12,7 +12,7 @@
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
   <link rel="stylesheet" href="css/style.css">
-  <link rel="stylesheet" href="css/event.css?v=10">
+  <link rel="stylesheet" href="css/event.css?v=11">
 </head>
 <body class="page-admin">
   <!-- Masuk -->
@@ -134,13 +134,22 @@
       <div id="rekap-sessions"></div>
       <div class="card voucher">
         <h3>Penerima <span id="cons-name">voucher</span> <span class="count" id="cons-count">0</span></h3>
-        <p class="v-hint">Semua peserta terverifikasi yang belum memenangkan doorprize. Daftar ini berubah bila ada verifikasi atau undian baru.</p>
+        <p class="v-hint">Semua peserta terverifikasi yang belum memenangkan doorprize. Tekan <b>Sudah ambil</b> saat voucher diserahkan; status tersimpan untuk semua HP/laptop admin, jadi tidak bisa diambil dua kali. Yang sudah ambil voucher tidak ikut diundi lagi.</p>
+        <div class="cons-tools">
+          <input type="search" id="cons-search" placeholder="Cari nomor, nama, atau NIK" autocomplete="off" aria-label="Cari penerima voucher">
+          <div class="tabs cons-filter" role="tablist">
+            <button class="tab active" type="button" data-filter="belum">Belum ambil <b id="cons-n-belum">0</b></button>
+            <button class="tab" type="button" data-filter="sudah">Sudah ambil <b id="cons-n-sudah">0</b></button>
+            <button class="tab" type="button" data-filter="">Semua</button>
+          </div>
+        </div>
+        <p class="status" id="cons-take-msg" role="status"></p>
+        <div id="cons-list" class="cons-list"></div>
         <div class="rekap-actions">
           <button class="btn ghost sm" type="button" id="btn-copy-cons">Salin daftar</button>
           <button class="btn ghost sm" type="button" id="btn-csv-cons">Unduh CSV</button>
           <span class="status" id="cons-msg"></span>
         </div>
-        <ol id="cons-list" class="win-list"></ol>
       </div>
     </section>
 
@@ -187,6 +196,6 @@
   <script src="data/config.js"></script>
   <script src="data/prizes.js?v=8"></script>
   <script src="js/supa.js?v=4"></script>
-  <script src="js/admin.js?v=12"></script>
+  <script src="js/admin.js?v=13"></script>
 </body>
 </html>
