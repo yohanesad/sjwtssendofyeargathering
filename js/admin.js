@@ -2,7 +2,11 @@
 // Data ada di Supabase (schema gathering); setiap aksi admin mengirim PIN yang dicek di database.
 (function () {
   const cfg = window.SITE_CONFIG;
-  const prizeCfg = window.PRIZE_CONFIG || { sessions: [] };
+  const clone = o => JSON.parse(JSON.stringify(o));
+  // Daftar hadiah: versi di database (diedit di tab Pengaturan) bila sudah pernah disimpan,
+  // kalau belum memakai bawaan data/prizes.js.
+  const DEFAULT_CFG = clone(window.PRIZE_CONFIG || { sessions: [] });
+  let prizeCfg = clone(DEFAULT_CFG);
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
   const VERIFIED = "Terverifikasi", WAITING = "Menunggu";
@@ -12,7 +16,8 @@
   const state = {
     pin: "", checkins: [], winners: [], loaded: false,
     tab: "verif", filter: WAITING, query: "",
-    sessionId: (prizeCfg.sessions[0] || {}).id,
+    sessionId: (prizeCfg.sessions[0] || {}).id, cfgVer: null,
+    draft: null, draftDirty: false, uploading: 0,
     round: null, spinning: false, saving: false, justWon: new Set(),
     skipped: new Set(), absent: readJson(ABSENT_KEY, [])
   };
@@ -84,10 +89,7 @@
     try {
       const out = await api("list");
       if (!out.ok) throw new Error(out.error || "Gagal memuat data.");
-      state.checkins = out.checkins;
-      state.winners = out.winners;
-      state.checkinOpen = out.checkinOpen;
-      state.loaded = true;
+      applyList(out);
       $("#sync").textContent = "Diperbarui " + time(new Date().toISOString());
       showError("");
       renderAll();
@@ -98,6 +100,51 @@
       if (state.pin) showError("Tidak bisa mengambil data: " + err.message);
       return false;
     }
+  }
+
+  function applyList(out) {
+    state.checkins = out.checkins;
+    state.winners = out.winners;
+    state.checkinOpen = out.checkinOpen;
+    state.loaded = true;
+    applyConfig(out.prizeConfig, out.prizeConfigVer || "");
+  }
+
+  // Pasang daftar hadiah dari server bila versinya berubah (disimpan dari laptop ini atau laptop lain).
+  function applyConfig(cfgFromServer, ver) {
+    if (state.cfgVer === ver) return;
+    const first = state.cfgVer === null;
+    state.cfgVer = ver;
+    prizeCfg = cfgFromServer && Array.isArray(cfgFromServer.sessions) && cfgFromServer.sessions.length ? clone(cfgFromServer) : clone(DEFAULT_CFG);
+    if (!prizeCfg.sessions.some(x => x.id === state.sessionId)) state.sessionId = (prizeCfg.sessions[0] || {}).id;
+    if (!state.draftDirty) state.draft = null;
+    else if (!first) setCfgMsg("Daftar hadiah baru saja diubah dari perangkat lain. Perubahanmu belum tersimpan; tekan \"Batalkan perubahan\" untuk memuat versi terbaru.", "err");
+    updateDummyBanner();
+    loadImages();
+  }
+
+  // ---- Foto hadiah dari database ("db:<id>") ----
+  const imgCache = new Map();
+  function imgSrc(image) {
+    if (!image) return PLACEHOLDER;
+    if (image.startsWith("db:")) return imgCache.get(image.slice(3)) || PLACEHOLDER;
+    return image;
+  }
+  let imgLoading = null;
+  function loadImages() {
+    const ids = new Set();
+    prizeCfg.sessions.forEach(x => x.prizes.forEach(p => { if (p.image && p.image.startsWith("db:") && !imgCache.has(p.image.slice(3))) ids.add(p.image.slice(3)); }));
+    if (!ids.size || imgLoading) return imgLoading;
+    imgLoading = api("images", { ids: [...ids] }).then(out => {
+      if (!out.ok) throw new Error(out.error);
+      Object.entries(out.images || {}).forEach(([id, data]) => imgCache.set(id, data));
+      $$("img[data-img]").forEach(img => { if (img.dataset.img.startsWith("db:")) img.src = imgSrc(img.dataset.img); });
+    }).catch(err => console.error("Gagal memuat foto hadiah", err)).finally(() => { imgLoading = null; });
+    return imgLoading;
+  }
+
+  function updateDummyBanner() {
+    $("#dummy-banner").hidden = !prizeCfg.sessions.some(x => x.prizes.some(p => /\(contoh\)/i.test(p.name)));
   }
 
   // ---- Masuk / keluar ----
@@ -121,10 +168,7 @@
       const out = await api("list");
       if (!out.ok) throw new Error(out.error || "Gagal masuk.");
       try { sessionStorage.setItem(PIN_KEY, pin); } catch (e) { /* abaikan */ }
-      state.checkins = out.checkins;
-      state.winners = out.winners;
-      state.checkinOpen = out.checkinOpen;
-      state.loaded = true;
+      applyList(out);
       $("#login").hidden = true;
       $("#app").hidden = false;
       $("#sync").textContent = "Diperbarui " + time(new Date().toISOString());
@@ -169,7 +213,11 @@
     if (state.tab === "verif") renderVerif();
     if (state.tab === "undian") renderDraw();
     if (state.tab === "rekap") renderRekap();
-    if (state.tab === "setting") renderSetting();
+    if (state.tab === "setting") {
+      renderSetting();
+      // Editor dibuat ulang bila belum ada, atau bila pemenang berubah dan belum ada perubahan yang belum disimpan.
+      if (!state.draft || (!state.draftDirty && winnerSig() !== state.editorSig)) { state.draft = null; renderEditor(); }
+    }
   }
 
   // ---- Verifikasi ----
@@ -349,7 +397,8 @@
 
   function setPrizeImage(img, p) {
     img.onerror = () => { img.onerror = null; img.src = PLACEHOLDER; };
-    img.src = (p && p.image) || PLACEHOLDER;
+    img.dataset.img = (p && p.image) || "";
+    img.src = imgSrc(p && p.image);
     img.alt = "";
   }
 
@@ -944,8 +993,332 @@
     renderSetting();
   };
 
+  // ---- Pengaturan: daftar hadiah & sesi ----
+  // Diedit sebagai salinan (draft); baru dipakai di layar undian setelah "Simpan perubahan".
+  // Hadiah yang sudah ada pemenangnya: nama terkunci, jumlah minimal = jumlah pemenang, tidak bisa dihapus.
+  const ICONS = [
+    ["air-fryer", "Air fryer"], ["bed-cover", "Bed cover"], ["blender", "Blender"], ["chopper", "Chopper"],
+    ["hair-dryer", "Hair dryer"], ["headphone", "Headphone"], ["kompor-portable", "Kompor portable"], ["kursi-lipat", "Kursi lipat"],
+    ["lemari-3-tingkat", "Lemari"], ["oven", "Oven"], ["pan", "Pan"], ["panci", "Panci"], ["perkakas", "Perkakas"],
+    ["rice-cooker", "Rice cooker"], ["set-pisau", "Set pisau"], ["setrika", "Setrika"], ["silicone-set", "Silicone set"],
+    ["smart-band", "Smart band"], ["spray-mop", "Spray mop"], ["stand-mixer", "Stand mixer"], ["toaster", "Toaster"], ["vacuum", "Vacuum"]
+  ].map(([f, label]) => ["assets/prizes/" + f + ".svg", label]);
+  const MAX_QTY = 200;
+
+  function setCfgMsg(text, kind) {
+    const m = $("#cfg-msg");
+    if (!m) return;
+    m.className = "status" + (kind ? " " + kind : "");
+    m.textContent = text || "";
+  }
+  const winnersOf = (sesiId, name) => state.winners.filter(w => String(w.sesi) === String(sesiId) && w.hadiah === name).length;
+  const winnersInSession = sesiId => state.winners.filter(w => String(w.sesi) === String(sesiId)).length;
+
+  function touch() {
+    state.draftDirty = true;
+    $("#cfg-dirty").hidden = false;
+  }
+
+  const winnerSig = () => state.winners.map(w => w.sesi + "|" + w.hadiah).sort().join("\n");
+  function renderEditor() {
+    state.editorSig = winnerSig();
+    if (!state.draft) {
+      state.draft = clone(prizeCfg);
+      state.draftDirty = false;
+    }
+    const d = state.draft;
+    $("#cfg-dirty").hidden = !state.draftDirty;
+    const box = $("#cfg-editor");
+    box.textContent = "";
+    d.sessions.forEach((x, si) => box.append(sessionEditor(d, x, si)));
+    $("#cfg-cons").value = d.consolation || "";
+    $("#cfg-save").disabled = state.uploading > 0;
+  }
+
+  function field(label, input, hint) {
+    const f = el("label", "cfg-field");
+    f.append(el("span", "", label), input);
+    if (hint) f.append(el("small", "", hint));
+    return f;
+  }
+  function textInput(value, onInput, opts = {}) {
+    const i = el("input");
+    i.type = opts.type || "text";
+    i.value = value == null ? "" : value;
+    if (opts.placeholder) i.placeholder = opts.placeholder;
+    if (opts.maxLength) i.maxLength = opts.maxLength;
+    i.addEventListener("input", () => { onInput(i.value); touch(); });
+    return i;
+  }
+  function iconBtn(text, title, onClick, disabled) {
+    const b = el("button", "btn ghost sm cfg-ib", text);
+    b.type = "button";
+    b.title = title;
+    b.setAttribute("aria-label", title);
+    b.disabled = !!disabled;
+    b.onclick = onClick;
+    return b;
+  }
+  function move(list, i, dir) {
+    const j = i + dir;
+    if (j < 0 || j >= list.length) return;
+    [list[i], list[j]] = [list[j], list[i]];
+    touch();
+    renderEditor();
+  }
+
+  function sessionEditor(d, x, si) {
+    const nWin = winnersInSession(x.id);
+    const wrap = el("div", "cfg-sess");
+    const head = el("div", "cfg-sess-head");
+    const t = el("b", "", x.title || `Sesi baru`);
+    head.append(t, el("span", "cfg-note", nWin ? `${nWin} pemenang` : "belum ada pemenang"));
+    const acts = el("div", "cfg-acts");
+    acts.append(
+      iconBtn("↑", "Pindah sesi ke atas", () => move(d.sessions, si, -1), si === 0),
+      iconBtn("↓", "Pindah sesi ke bawah", () => move(d.sessions, si, 1), si === d.sessions.length - 1),
+      iconBtn("Hapus sesi", nWin ? "Sesi ini sudah ada pemenangnya. Hapus pemenangnya dulu." : "Hapus sesi", () => {
+        if (!confirm(`Hapus ${x.title || "sesi ini"} beserta daftar hadiahnya?`)) return;
+        d.sessions.splice(si, 1);
+        touch();
+        renderEditor();
+      }, nWin > 0 || d.sessions.length <= 1)
+    );
+    head.append(acts);
+    wrap.append(head);
+
+    const grid = el("div", "cfg-grid");
+    grid.append(
+      field("Judul", textInput(x.title, v => { x.title = v; t.textContent = v || "Sesi baru"; }, { maxLength: 40, placeholder: "mis. Sesi 4" })),
+      field("Keterangan", textInput(x.subtitle, v => { x.subtitle = v; }, { maxLength: 60, placeholder: "mis. Doorprize tambahan" })),
+      field("Label tombol (opsional)", textInput(x.tabLabel, v => { x.tabLabel = v; }, { maxLength: 30, placeholder: "kosongkan, atau ??? untuk kejutan" }))
+    );
+    const sel = el("select");
+    [["3", "3 orang sekaligus"], ["1", "1 per 1 (lebih meriah)"]].forEach(([v, label]) => {
+      const o = el("option", "", label);
+      o.value = v;
+      sel.append(o);
+    });
+    sel.value = String(perRound(x) === 1 ? 1 : 3);
+    sel.onchange = () => { if (sel.value === "1") x.perRound = 1; else delete x.perRound; touch(); };
+    grid.append(field("Kartu per putaran", sel));
+    wrap.append(grid);
+
+    const list = el("div", "cfg-prizes");
+    x.prizes.forEach((p, pi) => list.append(prizeEditor(x, p, pi)));
+    wrap.append(list);
+    const total = x.prizes.reduce((n, p) => n + (Number(p.qty) || 0), 0);
+    const foot = el("div", "cfg-sess-foot");
+    const add = el("button", "btn ghost sm", "+ Tambah hadiah");
+    add.type = "button";
+    add.onclick = () => {
+      x.prizes.push({ name: "", qty: 1, image: "" });
+      touch();
+      renderEditor();
+      const inputs = $$(".cfg-sess")[si] && $$(".cfg-prize .cfg-name", $$(".cfg-sess")[si]);
+      if (inputs && inputs.length) inputs[inputs.length - 1].focus();
+    };
+    foot.append(add, el("span", "cfg-note", `${total} unit hadiah`));
+    wrap.append(foot);
+    return wrap;
+  }
+
+  function prizeEditor(x, p, pi) {
+    // Nama asli (yang tersimpan) dipakai untuk menghitung pemenang, supaya penguncian tidak lepas saat mengetik.
+    if (p._orig === undefined) Object.defineProperty(p, "_orig", { value: p.name, enumerable: false, writable: true });
+    const nWin = p._orig ? winnersOf(x.id, p._orig) : 0;
+    const row = el("div", "cfg-prize" + (nWin ? " locked" : ""));
+
+    const thumb = el("button", "cfg-thumb");
+    thumb.type = "button";
+    thumb.title = "Unggah foto hadiah";
+    const img = el("img");
+    setPrizeImage(img, p);
+    thumb.append(img);
+    const file = el("input");
+    file.type = "file";
+    file.accept = "image/*";
+    file.hidden = true;
+    thumb.onclick = () => file.click();
+    file.onchange = () => { if (file.files[0]) uploadPhoto(p, file.files[0], img, iconSel); file.value = ""; };
+
+    const name = textInput(p.name, v => { p.name = v; }, { maxLength: 80, placeholder: "Nama hadiah" });
+    name.className = "cfg-name";
+    name.setAttribute("aria-label", "Nama hadiah");
+    if (nWin) { name.readOnly = true; name.title = `Sudah ada ${nWin} pemenang. Hapus pemenangnya dulu untuk mengganti nama.`; }
+
+    const qty = textInput(p.qty, v => { p.qty = Math.floor(Number(v)) || 0; }, { type: "number" });
+    qty.className = "cfg-qty";
+    qty.min = String(Math.max(1, nWin));
+    qty.max = String(MAX_QTY);
+    qty.setAttribute("aria-label", "Jumlah");
+
+    const iconSel = el("select", "cfg-icon");
+    iconSel.setAttribute("aria-label", "Gambar");
+    fillIconSelect(iconSel, p);
+    iconSel.onchange = () => {
+      if (iconSel.value === "__upload") { iconSel.value = p.image || ""; file.click(); return; }
+      p.image = iconSel.value;
+      setPrizeImage(img, p);
+      fillIconSelect(iconSel, p);
+      touch();
+    };
+
+    const acts = el("div", "cfg-acts");
+    acts.append(
+      iconBtn("↑", "Pindah ke atas", () => move(x.prizes, pi, -1), pi === 0),
+      iconBtn("↓", "Pindah ke bawah", () => move(x.prizes, pi, 1), pi === x.prizes.length - 1),
+      iconBtn("✕", nWin ? "Sudah ada pemenang, tidak bisa dihapus" : "Hapus hadiah", () => {
+        x.prizes.splice(pi, 1);
+        touch();
+        renderEditor();
+      }, nWin > 0 || x.prizes.length <= 1)
+    );
+    row.append(thumb, file, name, qty, iconSel, acts);
+    if (nWin) row.append(el("small", "cfg-lock", `🔒 ${nWin} pemenang: nama terkunci, jumlah minimal ${nWin}`));
+    return row;
+  }
+
+  function fillIconSelect(sel, p) {
+    sel.textContent = "";
+    const opt = (v, label) => { const o = el("option", "", label); o.value = v; sel.append(o); };
+    if (p.image && p.image.startsWith("db:")) opt(p.image, "Foto unggahan");
+    opt("__upload", "Unggah foto…");
+    opt("", "Tanpa gambar");
+    ICONS.forEach(([v, label]) => opt(v, "Ikon: " + label));
+    if (p.image && !p.image.startsWith("db:") && !ICONS.some(([v]) => v === p.image)) opt(p.image, "Gambar: " + p.image.split("/").pop());
+    sel.value = p.image || "";
+  }
+
+  // Foto diperkecil di browser (sisi terpanjang 720 px) sebelum diunggah, supaya ringan dimuat di semua laptop.
+  async function shrinkImage(file) {
+    let bmp;
+    try { bmp = await createImageBitmap(file); } catch (e) {
+      throw new Error("Foto tidak bisa dibaca. Pakai JPG atau PNG (foto HEIC dari iPhone: kirim/ekspor sebagai JPG dulu).");
+    }
+    const k = Math.min(1, 720 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement("canvas");
+    c.width = Math.max(1, Math.round(bmp.width * k));
+    c.height = Math.max(1, Math.round(bmp.height * k));
+    const ctx = c.getContext("2d");
+    ctx.drawImage(bmp, 0, 0, c.width, c.height);
+    let url = c.toDataURL("image/webp", 0.86);
+    if (!url.startsWith("data:image/webp")) {
+      url = c.toDataURL("image/png");
+      if (url.length > 900000) {
+        ctx.globalCompositeOperation = "destination-over";
+        ctx.fillStyle = "#fff";
+        ctx.fillRect(0, 0, c.width, c.height);
+        url = c.toDataURL("image/jpeg", 0.86);
+      }
+    }
+    return url;
+  }
+
+  async function uploadPhoto(p, file, img, sel) {
+    state.uploading++;
+    $("#cfg-save").disabled = true;
+    setCfgMsg("Mengunggah foto…");
+    try {
+      if (file.size > 25 * 1024 * 1024) throw new Error("File terlalu besar (maksimal 25 MB).");
+      const data = await shrinkImage(file);
+      const out = await api("image_put", { data });
+      if (!out.ok) throw new Error(out.error);
+      imgCache.set(out.id, data);
+      p.image = "db:" + out.id;
+      setPrizeImage(img, p);
+      fillIconSelect(sel, p);
+      touch();
+      setCfgMsg("Foto terunggah. Tekan \"Simpan perubahan\" supaya dipakai di layar undian.", "ok");
+    } catch (err) {
+      setCfgMsg("Gagal mengunggah foto: " + err.message, "err");
+    } finally {
+      state.uploading--;
+      $("#cfg-save").disabled = state.uploading > 0;
+    }
+  }
+
+  // Bersihkan & periksa draft sebelum disimpan. Mengembalikan [config, daftar kesalahan].
+  function cleanDraft(d) {
+    const errs = [];
+    const ids = new Set();
+    const out = { sessions: [], consolation: (d.consolation || "").trim() || "Voucher" };
+    d.sessions.forEach((x, si) => {
+      const title = (x.title || "").trim();
+      const label = title || `Sesi ke-${si + 1}`;
+      if (!title) errs.push(`${label}: judul belum diisi.`);
+      if (ids.has(x.id)) errs.push(`${label}: kode sesi ganda.`);
+      ids.add(x.id);
+      const s = { id: x.id, title, subtitle: (x.subtitle || "").trim(), prizes: [] };
+      if ((x.tabLabel || "").trim()) s.tabLabel = x.tabLabel.trim();
+      if (perRound(x) === 1) s.perRound = 1;
+      const names = new Set();
+      x.prizes.forEach((p, pi) => {
+        const name = (p.name || "").replace(/\s+/g, " ").trim();
+        const qty = Math.floor(Number(p.qty));
+        if (!name) { errs.push(`${label}: nama hadiah ke-${pi + 1} belum diisi.`); return; }
+        if (names.has(name.toLowerCase())) errs.push(`${label}: "${name}" tertulis dua kali. Gabungkan jadi satu baris dengan jumlah lebih dari 1.`);
+        names.add(name.toLowerCase());
+        const nWin = p._orig ? winnersOf(x.id, p._orig) : 0;
+        if (!(qty >= 1 && qty <= MAX_QTY)) errs.push(`${label}: jumlah "${name}" harus 1 sampai ${MAX_QTY}.`);
+        else if (qty < nWin) errs.push(`${label}: "${name}" sudah punya ${nWin} pemenang, jumlah minimal ${nWin}.`);
+        s.prizes.push({ name, qty, image: p.image || "" });
+      });
+      if (!s.prizes.length && !errs.some(e => e.startsWith(label))) errs.push(`${label}: belum ada hadiah.`);
+      out.sessions.push(s);
+    });
+    if (!out.sessions.length) errs.push("Minimal harus ada satu sesi.");
+    return [out, errs];
+  }
+
+  async function saveConfig() {
+    if (locked()) { setCfgMsg("Selesaikan dulu putaran undian yang sedang tampil (Sah atau batalkan), lalu simpan.", "err"); return; }
+    const [cfgOut, errs] = cleanDraft(state.draft);
+    if (errs.length) { setCfgMsg("Belum bisa disimpan: " + errs.join(" "), "err"); return; }
+    const btn = $("#cfg-save");
+    btn.disabled = true;
+    setCfgMsg("Menyimpan…");
+    try {
+      const out = await api("config_set", { config: cfgOut, base: state.cfgVer || "" });
+      if (!out.ok) throw new Error(out.error);
+      state.draftDirty = false;
+      state.draft = null;
+      state.cfgVer = null; // paksa pasang versi baru
+      applyConfig(out.prizeConfig, out.prizeConfigVer);
+      renderAll();
+      setCfgMsg("Tersimpan. Layar undian di semua laptop admin memakai daftar ini (laptop lain dalam ±15 detik).", "ok");
+    } catch (err) {
+      setCfgMsg("Gagal menyimpan: " + err.message, "err");
+    } finally {
+      btn.disabled = state.uploading > 0;
+    }
+  }
+
+  $("#cfg-save").onclick = saveConfig;
+  $("#cfg-revert").onclick = async () => {
+    if (state.draftDirty && !confirm("Buang semua perubahan yang belum disimpan?")) return;
+    state.draftDirty = false;
+    state.draft = null;
+    setCfgMsg("Memuat versi terbaru…");
+    state.cfgVer = null; // muat ulang dari server walau versinya sama
+    await refresh();
+    if (!state.draft) renderEditor();
+    setCfgMsg("");
+  };
+  $("#cfg-add-sess").onclick = () => {
+    const d = state.draft;
+    const n = d.sessions.length + 1;
+    d.sessions.push({ id: "s" + Date.now().toString(36), title: `Sesi ${n}`, subtitle: "Doorprize tambahan", prizes: [{ name: "", qty: 1, image: "" }] });
+    touch();
+    renderEditor();
+    const last = $$(".cfg-sess").pop();
+    if (last) { last.scrollIntoView({ behavior: "smooth", block: "start" }); const i = $(".cfg-name", last); if (i) i.focus(); }
+  };
+  $("#cfg-cons").addEventListener("input", e => { state.draft.consolation = e.target.value; touch(); });
+  window.addEventListener("beforeunload", e => { if (state.draftDirty) { e.preventDefault(); e.returnValue = ""; } });
+
   // ---- Mulai ----
-  $("#dummy-banner").hidden = !prizeCfg.dummy;
+  updateDummyBanner();
   // Muat ulang otomatis supaya check-in baru dan verifikasi dari HP tim lain ikut tampil.
   setInterval(() => {
     if (!state.pin || document.hidden || state.spinning || state.saving || state.round) return;

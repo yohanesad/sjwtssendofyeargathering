@@ -47,7 +47,16 @@ insert into gathering.settings (key, value) values ('checkin_open', 'false') on 
 alter table gathering.checkins add column if not exists device_id text;
 create unique index if not exists checkins_device_id on gathering.checkins (device_id);
 
+-- Foto hadiah yang diunggah dari halaman admin (Pengaturan > Daftar hadiah), disimpan sebagai data URL.
+-- Daftar hadiah sendiri disimpan sebagai JSON di gathering.settings (key 'prize_config').
+create table if not exists gathering.prize_images (
+  id uuid primary key default gen_random_uuid(),
+  data text not null,
+  created_at timestamptz not null default now()
+);
+
 alter table gathering.checkins enable row level security;
+alter table gathering.prize_images enable row level security;
 alter table gathering.winners enable row level security;
 alter table gathering.settings enable row level security;
 revoke all on all tables in schema gathering from public, anon, authenticated;
@@ -200,6 +209,10 @@ declare
   v_hadiah text;
   v_jumlah integer;
   v_n integer;
+  v_cfg jsonb;
+  v_old jsonb;
+  v_ver text;
+  v_bad text;
 begin
   select s.value into v_hash from gathering.settings s where s.key = 'admin_pin_hash';
   if v_hash is null then
@@ -220,7 +233,64 @@ begin
                     'nik', c.nik, 'nama', c.nama, 'departemen', c.departemen) order by w.waktu), '[]'::jsonb)
                   from gathering.winners w join gathering.checkins c on c.nomor = w.nomor),
       'checkinOpen', coalesce((select s.value from gathering.settings s where s.key = 'checkin_open'), 'false') = 'true',
+      'prizeConfig', (select s.value::jsonb from gathering.settings s where s.key = 'prize_config'),
+      'prizeConfigVer', (select s.value from gathering.settings s where s.key = 'prize_config_ver'),
       'serverTime', now());
+
+  -- Simpan daftar hadiah & sesi. p_args.base = versi yang sedang diedit (tolak bila sudah diubah perangkat lain).
+  elsif p_action = 'config_set' then
+    v_cfg := a->'config';
+    if v_cfg is null or jsonb_typeof(v_cfg->'sessions') <> 'array' or jsonb_array_length(v_cfg->'sessions') = 0 then
+      return jsonb_build_object('ok', false, 'error', 'Daftar sesi kosong atau tidak valid.');
+    end if;
+    if length(v_cfg::text) > 200000 then
+      return jsonb_build_object('ok', false, 'error', 'Daftar hadiah terlalu besar.');
+    end if;
+    perform pg_advisory_xact_lock(hashtext('gathering.win'));
+    select s.value into v_ver from gathering.settings s where s.key = 'prize_config_ver';
+    if coalesce(v_ver, '') <> coalesce(a->>'base', '') then
+      return jsonb_build_object('ok', false, 'code', 'stale',
+        'error', 'Daftar hadiah sudah diubah dari perangkat lain. Tekan "Batalkan perubahan" untuk memuat versi terbaru, lalu ulangi.');
+    end if;
+    select s.value::jsonb into v_old from gathering.settings s where s.key = 'prize_config';
+    -- Pemenang yang sudah ada tidak boleh kehilangan hadiahnya (sesi/hadiah dihapus, diganti nama, atau jumlah kurang).
+    select string_agg(format('%s (%s pemenang)', x.hadiah, x.n), ', ') into v_bad
+    from (select w.sesi, w.hadiah, count(*) n from gathering.winners w group by 1, 2) x
+    where (exists (select 1 from jsonb_array_elements(v_cfg->'sessions') e where e->>'id' = x.sesi)
+           or exists (select 1 from jsonb_array_elements(coalesce(v_old->'sessions', '[]'::jsonb)) e where e->>'id' = x.sesi))
+      and not exists (
+        select 1 from jsonb_array_elements(v_cfg->'sessions') e, jsonb_array_elements(e->'prizes') p
+        where e->>'id' = x.sesi and p->>'name' = x.hadiah and coalesce((p->>'qty')::integer, 0) >= x.n);
+    if v_bad is not null then
+      return jsonb_build_object('ok', false, 'error',
+        'Hadiah ini sudah ada pemenangnya, jadi tidak bisa dihapus, diganti nama, atau dikurangi di bawah jumlah pemenang: ' || v_bad);
+    end if;
+    v_ver := to_char(clock_timestamp(), 'YYYYMMDDHH24MISSUS');
+    insert into gathering.settings (key, value) values ('prize_config', v_cfg::text)
+      on conflict (key) do update set value = excluded.value;
+    insert into gathering.settings (key, value) values ('prize_config_ver', v_ver)
+      on conflict (key) do update set value = excluded.value;
+    -- Foto yang tidak dipakai lagi (dan bukan unggahan baru yang belum disimpan) dibuang.
+    delete from gathering.prize_images i
+    where i.created_at < now() - interval '1 day'
+      and position(('db:' || i.id::text) in v_cfg::text) = 0;
+    return jsonb_build_object('ok', true, 'prizeConfig', v_cfg, 'prizeConfigVer', v_ver);
+
+  elsif p_action = 'image_put' then
+    if coalesce(a->>'data', '') !~ '^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$' then
+      return jsonb_build_object('ok', false, 'error', 'Format foto tidak didukung (pakai JPG, PNG, atau WebP).');
+    end if;
+    if length(a->>'data') > 1500000 then
+      return jsonb_build_object('ok', false, 'error', 'Foto terlalu besar.');
+    end if;
+    insert into gathering.prize_images (data) values (a->>'data') returning id::text into v_ver;
+    return jsonb_build_object('ok', true, 'id', v_ver);
+
+  elsif p_action = 'images' then
+    return jsonb_build_object('ok', true, 'images', (
+      select coalesce(jsonb_object_agg(i.id::text, i.data), '{}'::jsonb)
+      from gathering.prize_images i
+      where i.id::text in (select jsonb_array_elements_text(coalesce(a->'ids', '[]'::jsonb)) limit 200)));
 
   elsif p_action = 'verify' then
     v_nomor := (a->>'nomor')::integer;

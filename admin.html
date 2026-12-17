@@ -12,7 +12,7 @@
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
   <link rel="stylesheet" href="css/style.css">
-  <link rel="stylesheet" href="css/event.css?v=7">
+  <link rel="stylesheet" href="css/event.css?v=8">
 </head>
 <body class="page-admin">
   <!-- Masuk -->
@@ -44,7 +44,7 @@
         <button class="btn ghost sm" type="button" id="btn-logout">Keluar</button>
       </div>
     </header>
-    <p class="dummy-banner" id="dummy-banner" hidden>Sebagian daftar hadiah masih <b>data contoh</b> (bertanda "contoh"). Ganti di <code>data/prizes.js</code> sebelum acara.</p>
+    <p class="dummy-banner" id="dummy-banner" hidden>Sebagian daftar hadiah masih <b>data contoh</b> (bertanda "contoh"). Ganti di tab <b>Pengaturan → Daftar hadiah &amp; sesi</b> sebelum diundi.</p>
     <p class="adm-error" id="adm-error" role="alert" hidden></p>
 
     <!-- Tab Verifikasi -->
@@ -146,6 +146,21 @@
 
     <!-- Tab Pengaturan -->
     <section class="adm-panel" id="tab-setting" hidden>
+      <div class="card set-card cfg-card">
+        <h3>Daftar hadiah &amp; sesi</h3>
+        <p class="v-hint">Ubah nama, jumlah, dan foto hadiah, atau tambah sesi baru. Perubahan baru dipakai setelah <b>Simpan perubahan</b>, langsung untuk semua laptop admin. Klik kotak gambar untuk mengunggah foto (JPG/PNG; foto PNG tanpa latar paling bagus di layar). Hadiah yang sudah ada pemenangnya terkunci; hapus pemenangnya dulu di bawah bila perlu diubah.</p>
+        <div id="cfg-editor" class="cfg-editor"></div>
+        <div class="cfg-bottom">
+          <button class="btn ghost sm" type="button" id="cfg-add-sess">+ Tambah sesi</button>
+          <label class="cfg-field cfg-cons"><span>Hadiah hiburan (peserta yang tidak menang)</span><input id="cfg-cons" maxlength="60" placeholder="Voucher"></label>
+        </div>
+        <div class="cfg-save-bar">
+          <span class="cfg-dirty" id="cfg-dirty" hidden>Ada perubahan yang belum disimpan</span>
+          <button class="btn ghost sm" type="button" id="cfg-revert">Batalkan perubahan</button>
+          <button class="btn sm" type="button" id="cfg-save">Simpan perubahan</button>
+        </div>
+        <p class="status" id="cfg-msg" role="status"></p>
+      </div>
       <div class="card set-card">
         <h3>Set ulang pemenang</h3>
         <p class="v-hint">Pemenang dihapus dan hadiahnya bisa diundi lagi. Data check-in peserta <b>tetap</b>. Tidak bisa dibatalkan.</p>
@@ -170,8 +185,8 @@
   </div>
 
   <script src="data/config.js"></script>
-  <script src="data/prizes.js?v=7"></script>
+  <script src="data/prizes.js?v=8"></script>
   <script src="js/supa.js?v=4"></script>
-  <script src="js/admin.js?v=10"></script>
+  <script src="js/admin.js?v=11"></script>
 </body>
 </html>

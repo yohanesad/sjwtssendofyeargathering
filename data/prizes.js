@@ -1,3 +1,5 @@
+// DAFTAR AWAL saja: setelah daftar disimpan dari admin.html (tab Pengaturan > Daftar hadiah & sesi),
+// yang dipakai adalah versi di database, bukan file ini.
 // Daftar hadiah doorprize per sesi. Sesi 1 (30 hadiah asli) dibagi dua sub-sesi, 1A dan 1B (15 + 15), satu per leader.
 // Sesi 2 dan Sesi 3 MASIH CONTOH: ganti nama, jumlah, dan gambarnya, lalu ubah dummy menjadi false.
 // Urutan di sini = urutan kotak di layar undian dan urutan hadiah yang diundi (3 sekaligus).
