@@ -132,6 +132,11 @@
 .stage-msg{margin:0;text-align:center;flex-basis:100%;font-size:max(.9rem,2cqh)}
 .stage-msg:empty{display:none}
 .fs-btn{position:absolute;right:16px;bottom:16px}
+/* Di luar layar penuh, pojok kanan bawah tertutup badge "Powered by Netlify" (paket gratis), jadi tombol pindah ke kiri. */
+@media (min-width:700px){
+  .stage:not(:fullscreen) .fs-btn{right:auto;left:16px}
+  .stage:not(:fullscreen) .stage-actions{padding-right:0;padding-left:130px}
+}
 .stage:fullscreen{width:100vw;height:100vh;border-radius:0;padding:1.4vh 1.2vw 1.2vh;gap:1.1vh}
 .tile{position:relative}
 .tile-edit{position:absolute;top:4px;right:4px;width:30px;height:30px;border-radius:8px;border:1px solid rgba(255,255,255,.35);
