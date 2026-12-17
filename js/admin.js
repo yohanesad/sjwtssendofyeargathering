@@ -18,7 +18,7 @@
     tab: "verif", filter: WAITING, query: "",
     sessionId: (prizeCfg.sessions[0] || {}).id, cfgVer: null,
     draft: null, draftDirty: false, uploading: 0,
-    round: null, spinning: false, saving: false, justWon: new Set(),
+    round: null, spinning: false, saving: false, justWon: new Set(), revealed: new Set(),
     skipped: new Set(), absent: readJson(ABSENT_KEY, [])
   };
 
@@ -368,6 +368,7 @@
     try {
       const out = await api("reset", { konfirmasi: "HAPUS" });
       if (!out.ok) throw new Error(out.error);
+      state.revealed.clear();
       state.absent = [];
       saveAbsent();
       msg.className = "status ok";
@@ -386,6 +387,10 @@
   const PER_ROUND = 3;
   // perRound di data/prizes.js (misal 1 untuk hadiah emas) mengganti jumlah kartu per putaran.
   const perRound = s => Math.max(1, Number(s && s.perRound) || PER_ROUND);
+  // Mode kejutan (bawaan): hadiah yang belum diundi tampil sebagai kotak "?" dan baru terbuka saat pemenangnya keluar.
+  // reveal: "all" di daftar hadiah menampilkan semua hadiah sejak awal.
+  const surprise = s => !s || s.reveal !== "all";
+  const MYSTERY = { name: "Hadiah kejutan", image: "assets/prizes/mystery.svg" };
 
   function randInt(n) {
     // Angka acak kriptografis tanpa bias modulo.
@@ -444,17 +449,20 @@
     const board = $("#board");
     board.textContent = "";
     us.forEach(u => {
-      const t = el("div", "tile" + (u.winner ? " won" : "") + (drawingKeys.has(u.key) ? " drawing" : "") + (state.justWon.has(u.key) ? " just" : ""));
+      // Hadiah yang pernah terbuka (pernah dimenangkan, lalu dibatalkan) tetap terlihat.
+      if (u.winner) state.revealed.add(s.id + "|" + u.key);
+      const hide = !u.winner && surprise(s) && !state.revealed.has(s.id + "|" + u.key);
+      const t = el("div", "tile" + (u.winner ? " won" : "") + (hide ? " mystery" : "") + (drawingKeys.has(u.key) ? " drawing" : "") + (state.justWon.has(u.key) ? " just" : ""));
       t.dataset.key = u.key;
       const box = el("div", "tile-img");
       const img = el("img");
-      setPrizeImage(img, u.prize);
+      setPrizeImage(img, hide ? MYSTERY : u.prize);
       box.append(img);
       const win = el("p", "tile-win");
       if (u.winner) {
         win.append(el("b", "", pad(u.winner.nomor)), el("span", "", u.winner.nama));
       }
-      t.append(box, el("p", "tile-name", u.prize.name), win);
+      t.append(box, el("p", "tile-name", hide ? MYSTERY.name : u.prize.name), win);
       if (u.winner) {
         const ed = el("button", "tile-edit", "✎");
         ed.type = "button";
@@ -497,8 +505,10 @@
       card.dataset.i = i;
       const head = el("div", "slot-prize");
       const img = el("img");
-      setPrizeImage(img, it.unit.prize);
-      head.append(img, el("span", "", it.unit.prize.name));
+      const hide = surprise(s) && !it.revealed && !state.revealed.has(s.id + "|" + it.unit.key);
+      setPrizeImage(img, hide ? MYSTERY : it.unit.prize);
+      head.append(img, el("span", "", hide ? MYSTERY.name : it.unit.prize.name));
+      if (hide) head.classList.add("hidden-prize");
       const no = el("p", "slot-no", it.pick ? pad(it.pick.nomor) : "???");
       const nm = el("p", "slot-name", it.pick ? it.pick.nama : "Siap diundi");
       const dp = el("p", "slot-dept", it.pick ? (it.pick.departemen || "") : "");
@@ -553,6 +563,19 @@
     const card = slotEl(i);
     if (!card) return;
     card.className = "slot " + (cls || "");
+    // Kartu berhenti: hadiahnya dibuka (mode kejutan).
+    const it = state.round && state.round.items[i];
+    if (it && /\bpicked\b/.test(cls || "") && !it.revealed) {
+      it.revealed = true;
+      state.revealed.add(state.round.sesi + "|" + it.unit.key);
+      const head = $(".slot-prize", card);
+      if (head && head.classList.contains("hidden-prize")) {
+        setPrizeImage($("img", head), it.unit.prize);
+        $("span", head).textContent = it.unit.prize.name;
+        head.classList.remove("hidden-prize");
+        head.classList.add("reveal");
+      }
+    }
     $(".slot-no", card).textContent = pad(c.nomor);
     $(".slot-name", card).textContent = c.nama;
     $(".slot-dept", card).textContent = c.departemen || "";
@@ -608,7 +631,7 @@
     if (!candidates.length) return stop("Tidak ada peserta terverifikasi yang belum menang.");
     const n = Math.min(prizeName ? 1 : perRound(s), open.length, candidates.length);
     const picks = choose(candidates, n);
-    state.round = { sesi: s.id, items: open.slice(0, n).map((u, k) => ({ unit: u, pick: picks[k], absentIds: k === 0 && absentIds ? absentIds.slice() : [] })) };
+    state.round = { sesi: s.id, items: open.slice(0, n).map((u, k) => ({ unit: u, pick: picks[k], revealed: !!prizeName, absentIds: k === 0 && absentIds ? absentIds.slice() : [] })) };
     msg.textContent = candidates.length < perRound(s) && open.length > n ? `Peserta tersisa hanya ${candidates.length}.` : "";
     // Tampilkan kartu kosong dulu, lalu jalankan animasi.
     const keep = state.round.items.map(it => it.pick);
@@ -977,6 +1000,8 @@
       const out = await api("reset_winners", sesi ? { konfirmasi: "HAPUS", sesi } : { konfirmasi: "HAPUS" });
       if (!out.ok) throw new Error(out.error);
       if (!sesi) { state.absent.forEach(e => { if (e.status === "skipped") e.status = "returned"; }); saveAbsent(); }
+      // Setelah set ulang, hadiah kembali tersembunyi (mode kejutan).
+      [...state.revealed].forEach(k => { if (!sesi || k.startsWith(sesi + "|")) state.revealed.delete(k); });
       msg.className = "status ok";
       msg.textContent = `${out.dihapus} pemenang dihapus (${label}).` + (sesi ? "" : " Daftar tidak hadir juga dikosongkan.");
       await refresh();
@@ -997,7 +1022,7 @@
   // Diedit sebagai salinan (draft); baru dipakai di layar undian setelah "Simpan perubahan".
   // Hadiah yang sudah ada pemenangnya: nama terkunci, jumlah minimal = jumlah pemenang, tidak bisa dihapus.
   const ICONS = [
-    ["air-fryer", "Air fryer"], ["bed-cover", "Bed cover"], ["blender", "Blender"], ["chopper", "Chopper"],
+    ["mystery", "Kotak kejutan ?"], ["air-fryer", "Air fryer"], ["bed-cover", "Bed cover"], ["blender", "Blender"], ["chopper", "Chopper"],
     ["hair-dryer", "Hair dryer"], ["headphone", "Headphone"], ["kompor-portable", "Kompor portable"], ["kursi-lipat", "Kursi lipat"],
     ["lemari-3-tingkat", "Lemari"], ["oven", "Oven"], ["pan", "Pan"], ["panci", "Panci"], ["perkakas", "Perkakas"],
     ["rice-cooker", "Rice cooker"], ["set-pisau", "Set pisau"], ["setrika", "Setrika"], ["silicone-set", "Silicone set"],
@@ -1102,6 +1127,15 @@
     sel.value = String(perRound(x) === 1 ? 1 : 3);
     sel.onchange = () => { if (sel.value === "1") x.perRound = 1; else delete x.perRound; touch(); };
     grid.append(field("Kartu per putaran", sel));
+    const rev = el("select");
+    [["hide", "Disembunyikan sampai diundi (kejutan)"], ["all", "Tampilkan semua sejak awal"]].forEach(([v, label]) => {
+      const o = el("option", "", label);
+      o.value = v;
+      rev.append(o);
+    });
+    rev.value = surprise(x) ? "hide" : "all";
+    rev.onchange = () => { if (rev.value === "all") x.reveal = "all"; else delete x.reveal; touch(); };
+    grid.append(field("Hadiah di layar", rev));
     wrap.append(grid);
 
     const list = el("div", "cfg-prizes");
@@ -1252,6 +1286,7 @@
       const s = { id: x.id, title, subtitle: (x.subtitle || "").trim(), prizes: [] };
       if ((x.tabLabel || "").trim()) s.tabLabel = x.tabLabel.trim();
       if (perRound(x) === 1) s.perRound = 1;
+      if (!surprise(x)) s.reveal = "all";
       const names = new Set();
       x.prizes.forEach((p, pi) => {
         const name = (p.name || "").replace(/\s+/g, " ").trim();
