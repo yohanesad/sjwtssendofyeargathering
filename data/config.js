@@ -16,6 +16,10 @@ window.SITE_CONFIG = {
   // Jam selesai belum diberikan; 21:00 WIB hanya untuk entri kalender. Ubah sesuai rencana.
   eventEnd: "2026-12-17T21:00:00+07:00",
 
+  // Link album foto acara (misalnya folder Google Drive, akses "Siapa saja yang memiliki link").
+  // Ditampilkan setelah pengunjung mengisi survey (survey.html). Kosong = muncul pesan "foto sedang dikumpulkan".
+  photosUrl: "",
+
   // URL Google Apps Script Web App (lihat README.md & apps-script/Code.gs).
   // Kosong = form hanya menyimpan di browser pengunjung (mode demo).
   formEndpoint: "https://script.google.com/macros/s/AKfycbwgk2wx2EtJs9iwr3A0sbe360pUwa4ECifEmI0WQaC1M065IoMN8y2CpPEK3RL79mmvjg/exec",

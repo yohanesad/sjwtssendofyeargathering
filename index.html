@@ -18,15 +18,17 @@
   <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
   <link rel="icon" href="favicon.ico" sizes="any">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/style.css?v=2">
 </head>
 <body>
   <header class="topbar">
     <a href="#top" class="brand">SJWTSS <span>2026</span></a>
     <nav>
       <a href="#detail">Detail</a>
-      <a href="#konfirmasi">Konfirmasi</a>
-      <a href="#isi-acara">Pengisi Acara</a>
+      <a href="#konfirmasi" data-before>Konfirmasi</a>
+      <a href="#isi-acara" data-before>Pengisi Acara</a>
+      <a href="survey.html" data-after hidden>Survey</a>
+      <a href="#galeri" data-after hidden>Galeri</a>
     </nav>
   </header>
 
@@ -34,7 +36,7 @@
     <section class="hero">
       <div class="hero-inner">
         <p class="organizer" data-bind="organizer"></p>
-        <p class="invited">Kamu Diundang!</p>
+        <p class="invited" id="invited">Kamu Diundang!</p>
         <h1>End of Year<br>Gathering<br><span class="year">SJWTSS 2026</span></h1>
         <p class="sub">
           <span data-bind="dateLabel"></span> · <span data-bind="timeLabel"></span><br>
@@ -52,11 +54,13 @@
         <a class="dress" href="#dresscode"><small>Dress code</small> <b data-bind="dressCode"></b> <span class="more">Lihat contoh ›</span></a>
 
         <div class="cta-row">
-          <a class="btn" href="#konfirmasi">Konfirmasi Kehadiran</a>
-          <a class="btn ghost" href="#isi-acara">Saya Ingin Jadi Pengisi Acara</a>
+          <a class="btn" href="survey.html" data-after hidden>Isi Survey &amp; Lihat Foto</a>
+          <a class="btn" href="#konfirmasi" data-before>Konfirmasi Kehadiran</a>
+          <a class="btn ghost" href="#isi-acara" data-before>Saya Ingin Jadi Pengisi Acara</a>
           <a class="btn ghost" href="#detail">Detail &amp; Lokasi</a>
         </div>
         <p class="rsvp-count" id="rsvp-count" hidden></p>
+        <p class="rsvp-count" data-after hidden>Survey anonim, 2–3 menit. Setelah mengisi, kamu bisa langsung lihat foto keseruan semalam.</p>
       </div>
     </section>
     <div class="checker" aria-hidden="true"></div>
@@ -147,8 +151,8 @@
       </div>
     </section>
 
-    <div class="checker thin" aria-hidden="true"></div>
-    <section id="konfirmasi" class="section alt">
+    <div class="checker thin" aria-hidden="true" data-before></div>
+    <section id="konfirmasi" class="section alt" data-before>
       <h2>Konfirmasi Kehadiran</h2>
       <p class="lead">Isi data di bawah supaya panitia bisa menyiapkan tempat dan konsumsi. Punya usul acara? Tulis di kolom paling bawah. Kalau rencanamu berubah, isi lagi dengan NIK yang sama dan jawaban terakhirmu yang dipakai.</p>
 
@@ -189,7 +193,7 @@
       </form>
     </section>
 
-    <section id="isi-acara" class="section">
+    <section id="isi-acara" class="section" data-before>
       <h2>Jadi Pengisi Acara</h2>
       <p class="lead">Mau tampil di panggung? Nyanyi, dance, komedi, MC, atau yang lain. Daftar di sini, panitia akan menghubungi lewat WhatsApp.</p>
 
@@ -239,7 +243,7 @@
     <img alt="">
   </div>
 
-  <script src="data/config.js"></script>
-  <script src="js/main.js"></script>
+  <script src="data/config.js?v=2"></script>
+  <script src="js/main.js?v=2"></script>
 </body>
 </html>

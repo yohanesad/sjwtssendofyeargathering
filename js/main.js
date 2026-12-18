@@ -6,14 +6,29 @@
 
   // ---- Countdown ----
   const target = new Date(cfg.eventStart).getTime();
+  const ended = () => Date.now() >= new Date(cfg.eventEnd).getTime();
   const pad = n => String(n).padStart(2, "0");
+
+  // Setelah acara selesai: konfirmasi & pendaftaran pengisi acara disembunyikan, diganti ajakan mengisi survey.
+  function afterEvent() {
+    document.querySelectorAll("[data-before]").forEach(el => { el.hidden = true; });
+    document.querySelectorAll("[data-after]").forEach(el => { el.hidden = false; });
+    $("#invited").textContent = "Terima Kasih!";
+  }
+
   function tick() {
     const diff = target - Date.now();
     const msg = $("#live-msg");
     if (diff <= 0) {
       $("#countdown").hidden = true;
       msg.hidden = false;
-      msg.textContent = Date.now() - target < 864e5 ? "Acara sedang berlangsung! 🎉" : "Terima kasih sudah hadir! Sampai jumpa tahun depan.";
+      if (ended()) {
+        msg.textContent = "Terima kasih sudah hadir! 🎉";
+        afterEvent();
+        return;
+      }
+      msg.textContent = "Acara sedang berlangsung! 🎉";
+      setTimeout(tick, 30000);
       return;
     }
     const s = Math.floor(diff / 1000);
@@ -180,7 +195,7 @@
   $("#form-rsvp").addEventListener("reset", () => { shiftOther.hidden = true; shiftOther.required = false; });
 
   function loadRsvpCount() {
-    if (!cfg.formEndpoint) return;
+    if (!cfg.formEndpoint || ended()) return;
     fetch(cfg.formEndpoint, { cache: "no-store" })
       .then(r => r.json())
       .then(d => {

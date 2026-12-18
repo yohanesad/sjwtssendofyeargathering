@@ -14,6 +14,7 @@ Lewat web GitHub: buka folder `assets/photos`, klik **Add file → Upload files*
 - **Foto hero** — ganti `assets/hero.jpg`. **Poster** — ganti `assets/poster.jpg` (dan `assets/og.jpg` untuk pratinjau WhatsApp). Dress code dan penyelenggara ada di `data/config.js`.
 - **Lokasi/peta** — `venue`, `city`, `mapsQuery` di `data/config.js`. Jam selesai (`eventEnd`) dipakai untuk entri kalender.
 - **Form** — `formEndpoint` di `data/config.js` berisi URL Google Apps Script (`apps-script/Code.gs`). Konfirmasi kehadiran masuk ke tab "Konfirmasi Kehadiran" (satu baris per NIK), pendaftaran pengisi acara masuk ke tab pertama (usul acara sekarang ada di kolom saran pada form konfirmasi). Setelah mengubah `Code.gs`, buat versi baru di Deploy → Manage deployments.
+- **Survey kepuasan** — `survey.html`, anonim (tanpa nama/NIK/nomor HP). Pertanyaan diatur di `data/survey.js`. Jawaban dikirim ke Apps Script yang sama dan masuk ke tab "Survey 2026" (dibuat otomatis, satu baris per isian, nilai 1–5 tersimpan sebagai angka). Sebelum `Code.gs` versi baru di-deploy, jawaban tetap tersimpan di tab pertama (kolom terakhir berisi isian lengkap). Setelah mengisi, pengunjung melihat tombol album foto dari `photosUrl` di `data/config.js` dan foto di `assets/photos/2026/` jika ada. Setelah `eventEnd`, beranda otomatis menyembunyikan konfirmasi & pendaftaran pengisi acara dan menampilkan ajakan mengisi survey.
 - **Pratinjau link di WhatsApp** — `og:image` di `index.html` memakai alamat Netlify lengkap. Jika nama situs diganti, perbarui alamat itu.
 
 ## Check-in & undian doorprize

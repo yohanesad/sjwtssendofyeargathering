@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Survey Kepuasan · End of Year Gathering SJWTSS 2026</title>
+  <meta name="description" content="Bagaimana End of Year Gathering SJWTSS 2026? Isi survey singkat (anonim, 2–3 menit), lalu lihat foto keseruannya.">
+  <meta name="theme-color" content="#0b0320">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Survey Kepuasan End of Year Gathering SJWTSS 2026">
+  <meta property="og:description" content="Anonim, 2–3 menit. Setelah mengisi, lihat foto keseruan semalam.">
+  <meta property="og:image" content="https://sjwtss-gathering.netlify.app/assets/og.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,800;0,900;1,800;1,900&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="icon" href="favicon.ico" sizes="any">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="stylesheet" href="css/style.css?v=2">
+</head>
+<body class="survey-page">
+  <header class="topbar">
+    <a href="index.html" class="brand">SJWTSS <span>2026</span></a>
+    <nav>
+      <a href="index.html">Beranda</a>
+      <a href="index.html#galeri">Galeri</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="section alt survey-wrap" id="survey-form-wrap">
+      <p class="invited">Survey Kepuasan</p>
+      <h2>Gimana gathering semalam?</h2>
+      <p class="lead">Terima kasih sudah jadi bagian dari End of Year Gathering SJWTSS 2026! Mohon luangkan 2–3 menit untuk mengisi survey ini supaya acara berikutnya makin seru. 🙏</p>
+      <p class="anon-note"><b>Anonim.</b> Tidak ada nama, NIK, atau nomor HP yang diminta maupun dikirim. Setelah selesai, kamu bisa langsung lihat foto keseruannya.</p>
+
+      <form id="survey" class="card" novalidate>
+        <fieldset id="q-dept">
+          <legend>Departemen <span class="req">*</span></legend>
+          <div class="opt-grid" id="dept-opts"></div>
+          <input id="dept-lain" name="departemen_lain" maxlength="60" placeholder="Tulis departemenmu" aria-label="Departemen lainnya" hidden disabled>
+        </fieldset>
+
+        <fieldset id="q-hadir">
+          <legend>Apakah kamu datang ke acara ini? <span class="req">*</span></legend>
+          <div id="hadir-opts"></div>
+        </fieldset>
+
+        <fieldset class="group" id="g-shift" hidden disabled>
+          <h3>Untuk rekan yang bekerja shift</h3>
+          <div id="shift-qs" class="qs"></div>
+        </fieldset>
+
+        <fieldset class="group" id="g-tidak" hidden disabled>
+          <h3>Kami kangen kamu!</h3>
+          <label for="s-alasan"><span>Boleh tahu alasannya? <span class="opt">(boleh dikosongkan)</span></span>
+            <select id="s-alasan" name="alasan"><option value="">Pilih…</option></select>
+          </label>
+        </fieldset>
+
+        <fieldset class="group" id="g-hadir" hidden disabled>
+          <h3>Penilaian Acara</h3>
+          <p class="scale-key">Pilih angka 1–5: <b>1</b> <span id="skala-min"></span>, <b>5</b> <span id="skala-max"></span>.</p>
+          <div id="nilai-qs" class="qs"></div>
+
+          <label for="s-berkesan"><span>Apa yang paling berkesan dari acara ini? <span class="req">*</span></span>
+            <textarea id="s-berkesan" name="berkesan" rows="3" maxlength="1000" required placeholder="Momen, penampilan, games, doorprize…"></textarea>
+          </label>
+
+          <label for="s-kata" class="one-word"><span>Satu kata untuk acara ini <span class="req">*</span></span>
+            <input id="s-kata" name="satu_kata" maxlength="24" required autocomplete="off" autocapitalize="words" enterkeyhint="next" placeholder="Contoh: Seru!">
+            <small>Cukup satu kata, tanpa spasi.</small>
+          </label>
+        </fieldset>
+
+        <label for="s-saran"><span>Saran &amp; masukan untuk gathering berikutnya <span class="req">*</span></span>
+          <textarea id="s-saran" name="saran" rows="4" maxlength="1000" required placeholder="Konsep, tempat, waktu, menu, hiburan, doorprize…"></textarea>
+        </label>
+
+        <button class="btn" type="submit">Kirim Survey</button>
+        <p class="status" role="status"></p>
+      </form>
+    </section>
+
+    <section class="section alt survey-wrap" id="thanks" hidden tabindex="-1">
+      <p class="invited">Terima kasih!</p>
+      <h2>Sampai jumpa tahun depan</h2>
+      <p class="lead">Jawabanmu sudah kami terima. Terima kasih sudah membantu panitia membuat gathering berikutnya lebih seru!</p>
+      <p class="your-word" id="your-word" hidden>Kata kamu: <b></b></p>
+
+      <div class="card photos-card">
+        <h3>Foto keseruan semalam 📸</h3>
+        <div id="photos-link-wrap" hidden>
+          <a class="btn" id="photos-link" target="_blank" rel="noopener">Buka Album Foto</a>
+          <p class="note">Beberapa foto masih dalam proses editing, tapi akan terus diperbarui di link yang sama.</p>
+        </div>
+        <p class="note" id="photos-pending" hidden>Foto sedang dikumpulkan panitia. Buka lagi halaman ini nanti; link album akan muncul di sini.</p>
+        <div class="grid" id="photos-grid" hidden></div>
+        <div class="cta-row left">
+          <a class="btn ghost" href="index.html#galeri">Foto gathering tahun-tahun sebelumnya</a>
+        </div>
+      </div>
+
+      <p class="again">Perangkat ini dipakai bersama? <button type="button" class="linklike" id="again">Isi survey baru</button></p>
+    </section>
+  </main>
+
+  <footer>
+    <p><span data-bind="eventName"></span> · <span data-bind="dateLabel"></span> · <span data-bind="venue"></span>, <span data-bind="city"></span></p>
+    <p class="organizer" data-bind="organizer"></p>
+  </footer>
+
+  <div class="lightbox" id="lightbox" hidden>
+    <button class="lb-close" aria-label="Tutup">×</button>
+    <img alt="">
+  </div>
+
+  <script src="data/config.js?v=2"></script>
+  <script src="data/survey.js?v=1"></script>
+  <script src="js/survey.js?v=1"></script>
+</body>
+</html>
